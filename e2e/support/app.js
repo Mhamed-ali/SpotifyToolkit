@@ -96,7 +96,7 @@ class App {
     }
 
     playlistRow(name) {
-        return this.page.getByRole('region', { name: 'Playlists' }).getByRole('button', { name });
+        return this.page.getByRole('region', { name: 'Playlists', exact: true }).getByRole('button', { name });
     }
 
     async choosePlaylist(name) {

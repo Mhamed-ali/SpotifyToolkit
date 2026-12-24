@@ -148,9 +148,9 @@ test('Replace songs that no longer play, in place, and undo it', async ({ app })
     await app.row('Clocks').getByRole('button', { name: 'Hear new' }).click();
     await expect(app.page.getByTitle(/^Spotify preview/)).toHaveAttribute('src', /clocksnew/);
     await app.button('Close the player').click();
-    await app.button('Replace 1').click();
-    await expect(app.dialog).toContainText('Exact match, in Mix');
-    await app.dialog.getByRole('button', { name: 'Replace 1 ticked' }).click();
+    await app.button('Review 1 found').first().click();
+    await expect(app.dialog).toContainText('The new song takes its place in "Mix".');
+    await app.dialog.getByRole('button', { name: 'Replace 1 song' }).click();
     await expect(app.toast).toContainText('Replaced 1 song in 1 playlist.');
     expect(app.spotify.playlist('Mix').songs.map(s => s.id)).toEqual([NOUR.id, YELLOW.id, 'clocksnew', YELLOW.id]);
     await app.undo();
@@ -161,9 +161,26 @@ test('A replacement that Spotify does not have is not offered', async ({ app }) 
     await app.start(library());
     await app.go('Insights');
     await app.button('Show and find replacements').click();
-    await expect(app.toast).toContainText('Spotify has no playable version of these songs.');
+    await expect(app.toast).toContainText('found no version that plays');
     await expect(app.row('Clocks')).toContainText('No match on Spotify');
-    await expect(app.button(/^Replace/)).toHaveCount(0);
+    await expect(app.row('Clocks').getByRole('link', { name: /^Look on Spotify/ }))
+        .toHaveAttribute('href', 'https://open.spotify.com/search/Clocks%20Coldplay/tracks');
+    await expect(app.button(/^(Replace|Review)/)).toHaveCount(0);
+});
+
+test('A search that failed is not called "no match", and works again later', async ({ app }) => {
+    await app.start(library({ catalog: [PLAYABLE_CLOCKS] }));
+    app.spotify.searchResults = [PLAYABLE_CLOCKS];
+    app.spotify.intercept = (method, path) => (path === '/search' ? [400, { error: { status: 400, message: 'Bad' } }] : null);
+    await app.go('Insights');
+    await app.button('Show and find replacements').click();
+    await expect(app.toast).toContainText('1 of 1 searches failed. Try again in a minute.');
+    await expect(app.row('Clocks')).toContainText('Search failed');
+    await expect(app.row('Clocks')).not.toContainText('No match');
+    app.spotify.intercept = () => null;
+    await app.button('Find replacements on Spotify').click();
+    await expect(app.toast).toContainText('Found playable versions of 1 of 1 songs.');
+    await expect(app.row('Clocks')).not.toContainText('Search failed');
 });
 
 test('Save the order of a playlist, and undo it', async ({ app }) => {

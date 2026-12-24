@@ -217,6 +217,8 @@ test('Top songs: every period, and a way to approve when Spotify asks for it', a
     await app.start(library());
     await app.go('Top songs');
     await expect(app.titles).toHaveText(['Hello', 'Yellow']);
+    await expect(app.heading).toHaveText('Your top 2 songs');
+    await expect(app.page.getByText('The songs you played most in the last 4 weeks.')).toBeVisible();
     await expect(app.row('Yellow')).toContainText('#2');
     await app.button('Recently played').click();
     await expect(app.titles).toHaveText(['Levitating']);
@@ -224,12 +226,12 @@ test('Top songs: every period, and a way to approve when Spotify asks for it', a
     await expect(app.button('Artists', { exact: true })).toHaveCount(0);
 
     app.spotify.intercept = (method, path) => (path.startsWith('/me/top') ? [403, { error: { status: 403 } }] : null);
-    await app.button('All time').click();
+    await app.button('Last 12 months').click();
     await app.button('Connect again').click();
     await expect(app.page.getByText('Spotify login page')).toBeVisible();
     app.spotify.intercept = () => null;
     await app.page.goto('/?login=success');
-    await expect(app.heading).toHaveText('Top songs2');
+    await expect(app.heading).toHaveText('Your top 2 songs');
 });
 
 test('Top artists and genres, with the songs I have by each artist', async ({ app, page }) => {
@@ -237,13 +239,13 @@ test('Top artists and genres, with the songs I have by each artist', async ({ ap
     await app.go('Top songs');
     await app.tick('Hello');
     await app.button('Artists', { exact: true }).click();
-    await expect(app.heading).toHaveText('Top artists4');
+    await expect(app.heading).toHaveText('Your top artists4');
     await expect(app.selectionBar).toHaveCount(0);
     const artists = page.getByRole('list', { name: 'Top artists' }).getByRole('listitem');
     await expect(artists).toHaveText([/^1Adele.*pop.*1 song$/, /^2Coldplay.*alternative rock.*2 songs$/, /^3Dua Lipa.*1 song$/, /^4New Band$/]);
 
     await app.button('Genres', { exact: true }).click();
-    await expect(app.heading).toHaveText('Top genres3');
+    await expect(app.heading).toHaveText('Your top genres3');
     await expect(page.getByRole('list', { name: 'Top genres' }).getByRole('listitem'))
         .toHaveText(['1popAdele', '2alternative rockColdplay', '3dance popDua Lipa']);
 
@@ -304,6 +306,84 @@ test('Insights: numbers, and charts that filter the list', async ({ app }) => {
     // Saving suggests a name that fits the genre
     await app.button('Save to playlist').click();
     await expect(app.dialog.getByLabel('Name')).toHaveValue(/pop/i);
+});
+
+test('Insights: the period changes the numbers, the charts and the list', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('Insights');
+    const fact = (name) => page.locator('.fact').filter({ has: page.getByRole('term').getByText(name, { exact: true }) });
+    const period = page.getByRole('group', { name: 'Period' });
+    await expect(fact('Songs')).toContainText('7');
+    await expect(page.getByRole('region', { name: 'Songs added each year' })).toBeVisible();
+
+    await period.getByRole('button', { name: '1 month' }).click();
+    await expect(fact('Songs added')).toContainText('2 more than in the period before');
+    await expect(fact('Artists')).toContainText('2 new to your library');
+    await expect(fact('Arabic')).toContainText('100%');
+    await expect(app.titles).toHaveText(['Kifak Inta', 'Ah W Noss']);
+    await expect(page.getByRole('region', { name: 'Songs added over time' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Genres' }).getByRole('button')).toHaveText([/^Arabic/]);
+    await expect(page.getByRole('region', { name: 'What you play most' })).toContainText('last 4 weeks');
+    await period.getByRole('button', { name: '3 months' }).click();
+    await expect(page.getByRole('region', { name: 'What you play most' })).toContainText('Spotify has no list for this period, so this is the last 6 months.');
+    await expect(page.getByRole('region', { name: 'Songs added over time' })).toBeVisible();
+
+    await period.getByRole('button', { name: 'All time' }).click();
+    await page.getByRole('region', { name: 'Songs added each year' }).getByRole('button', { name: /added in 2022/ }).click();
+    await expect(app.titles).toHaveText(['Hello']);
+    await expect(page.getByText('Songs you added in 2022.')).toBeVisible();
+    await period.getByRole('button', { name: 'All time' }).click();
+    await page.getByRole('region', { name: 'Playlists you added to' }).getByRole('button', { name: 'Party' }).click();
+    await expect(app.count).toHaveText('2');
+    await expect(page.getByRole('region', { name: 'Playlists you added to' })).toHaveCount(0);
+});
+
+test('Insights: what I play most, with all of it one tap away', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('Insights');
+    const played = page.getByRole('region', { name: 'What you play most' });
+    await expect(played.getByRole('list', { name: 'Your top songs' }).getByRole('listitem')).toHaveText(['1HelloAdele', '2YellowColdplay']);
+    await expect(played.getByRole('list', { name: 'Your top artists' }).getByRole('listitem')).toHaveText(['1Adele', '2Coldplay']);
+    await played.getByRole('button', { name: 'See all 2' }).click();
+    await expect(app.heading).toHaveText('Your top 2 songs');
+    await expect(app.button('Last 12 months')).toHaveAttribute('aria-pressed', 'true');
+
+    app.spotify.intercept = (method, path) => (path.startsWith('/me/top') ? [403, { error: { status: 403 } }] : null);
+    await app.go('Insights');
+    await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '1 month' }).click();
+    await expect(played.getByRole('button', { name: 'Connect again' })).toBeVisible();
+    await expect(page.locator('.facts')).toBeVisible();
+});
+
+test('Insights: every number explains itself, on hover and with its button', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('Insights');
+    const help = page.getByRole('tooltip').filter({ hasText: 'How much people everywhere play these songs' });
+    await expect(help).toBeHidden();
+    await page.locator('.fact').filter({ hasText: 'of 100' }).hover();
+    await expect(help).toBeVisible();
+    await app.heading.hover();
+    await expect(help).toBeHidden();
+    await page.getByRole('button', { name: 'What does Popularity mean?' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(help).toBeVisible();
+    const facts = await page.locator('.fact').count();
+    await expect(page.getByRole('button', { name: /^What does .* mean\?$/ })).toHaveCount(facts);
+});
+
+test('Insights: unknown genres are explained, and a failed lookup can be repeated', async ({ app, page }) => {
+    const spotify = library({ liked: [YELLOW, song('Nobody knows', 'Quiet Band')] });
+    spotify.intercept = (method, path) => (path === '/artists' ? [400, { error: { status: 400, message: 'Bad' } }] : null);
+    await app.start(spotify);
+    await app.go('Insights');
+    const genres = page.getByRole('region', { name: 'Genres' });
+    await expect(genres).toContainText('The genres of 5 songs could not be loaded.');
+    await expect(genres).not.toContainText('lists none');
+    spotify.intercept = () => null;
+    await genres.getByRole('button', { name: 'Load genres again' }).click();
+    await expect(genres).toContainText('lists none for the artists of 1 song.');
+    await expect(genres).not.toContainText('could not be loaded');
+    await expect(genres.getByRole('button', { name: /^Rock/ })).toBeVisible();
 });
 
 test('Playing a song opens the player, and stops', async ({ app }) => {

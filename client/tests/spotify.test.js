@@ -211,11 +211,12 @@ test('Artists: looked up once each, and a group that fails leaves the rest', asy
         asked.push(...group);
         return group.includes('a0') ? reply({}, 404) : reply({ artists: group.map(id => ({ id, genres: ['raï'] })) });
     }, async () => {
-        const artists = await spotify.fetchArtistsBatch([...ids, ...ids, null], (done, total) => progress.push([done, total]));
+        const { artists, failedIds } = await spotify.fetchArtistsBatch([...ids, ...ids, null], (done, total) => progress.push([done, total]));
         assert.equal(artists.length, 10);
+        assert.deepEqual(failedIds, ids.slice(0, 50));
         assert.deepEqual(asked.sort(), [...ids].sort());
         assert.deepEqual(progress.at(-1), [60, 60]);
-        assert.deepEqual(await spotify.fetchArtistsBatch([]), []);
+        assert.deepEqual(await spotify.fetchArtistsBatch([]), { artists: [], failedIds: [] });
     });
 });
 

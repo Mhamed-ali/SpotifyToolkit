@@ -261,7 +261,7 @@
     margin-top: auto;
 }
 
-.columns button {
+.columns > * {
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -292,9 +292,59 @@
     gap: 16px 24px;
 }
 
-.facts dt { color: var(--muted); }
+.facts dt {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+}
 
-.facts dd:not(.note) {
+.fact { position: relative; }
+
+.fact button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 24px;
+    border-radius: var(--radius-small);
+}
+
+.facts .fact-help {
+    position: absolute;
+    z-index: 5;
+    inset: calc(100% + 4px) auto auto -10px;
+    display: none;
+    width: max-content;
+    max-width: min(270px, 80vw);
+    padding: 9px 12px;
+    border-radius: var(--radius-small);
+    background: var(--invert);
+    color: var(--on-invert);
+    font: 400 13px/1.45 var(--font-text);
+    letter-spacing: 0;
+    box-shadow: var(--shadow);
+}
+
+.fact.is-open .fact-help,
+.fact:has(button:focus-visible) .fact-help { display: block; }
+
+@media (hover: hover) {
+    .fact:hover .fact-help { display: block; }
+}
+
+.period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+a.button {
+    color: inherit;
+    text-decoration: none;
+}
+
+.facts dd:not(.note, .fact-help) {
     font: 600 22px/1.3 var(--font-title);
     letter-spacing: -0.02em;
 }
@@ -306,10 +356,12 @@
 }
 
 .charts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.charts > * { min-width: 0; }
 .charts.two > :only-child { grid-column: 1 / -1; }
 
 .bars {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     margin: 0 -8px;
 }
@@ -830,7 +882,9 @@
 @media (max-width: 860px) {
     .panel { padding: 15px 16px; }
     .charts, .charts.two, .compare-pickers { grid-template-columns: minmax(0, 1fr); }
-    .facts { grid-template-columns: 1fr 1fr; }
+    .facts { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    .fact button { width: 40px; height: 40px; margin: -8px 0; }
+    .fact:nth-child(even) .fact-help { inset-inline: auto 0; }
     .segments { width: 100%; }
     .account-look .segments, .dialog-body > .segments { width: auto; }
     .segments button { min-width: 42px; min-height: 40px; padding: 0 8px; }

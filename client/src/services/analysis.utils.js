@@ -249,73 +249,59 @@ export const matchLocalLibraryReplacements = (scopeTracks = [], candidatePool = 
 /**
  * Chain-of-Responsibility + Dependency Inversion (Stage 2 ISRC -> Stage 3 Multi-Pass Free-Text & Core Title):
  * Resolves a playable replacement for a single dead track using an injected `searchTracksFn(query, limit)`.
+ * Returns null when Spotify has none. Throws when a search failed and the others found nothing, because
+ * then nobody knows whether Spotify has one.
  */
 export const resolveSpotifyTrackReplacement = async (deadItem, searchTracksFn) => {
     const t = deadItem?.track || deadItem;
     if (!t || !t.name || typeof searchTracksFn !== 'function') return null;
 
+    let failure = null;
+    const search = async (query) => {
+        try {
+            const answer = await searchTracksFn(query, 10);
+            return Array.isArray(answer) ? answer : [];
+        } catch (err) {
+            failure = err;
+            return [];
+        }
+    };
+
     // Stage 2: Exact ISRC master recording lookup
     const isrc = t.external_ids?.isrc;
     if (isrc) {
-        try {
-            const isrcCandidates = await searchTracksFn(`isrc:${isrc}`, 10);
-            const isrcMatch = findBestPlayableReplacement(deadItem, isrcCandidates, 'Spotify ISRC');
-            if (isrcMatch) return isrcMatch;
-        } catch (_) {
-            // Fall through to Stage 3 Multi-Pass Search
-        }
+        const isrcMatch = findBestPlayableReplacement(deadItem, await search(`isrc:${isrc}`), 'Spotify ISRC');
+        if (isrcMatch) return isrcMatch;
     }
 
     // Stage 3: Multi-Pass Free-Text & Core-Title Search (avoids unescaped '-' NOT operator & includes co-artists)
-    try {
-        const cleanTitle = sanitizeSpotifySearchQuery(t.name);
-        const coreSearchTitle = sanitizeSpotifySearchQuery(
-            String(t.name)
-                .replace(/\s*[([].*$/, '')
-                .replace(/\s+-\s+.*$/, '')
-                .replace(/^(?:اغنية|أغنية|اغنيه|مهرجان)\s+/i, '')
-        ) || cleanTitle;
+    const cleanTitle = sanitizeSpotifySearchQuery(t.name);
+    const coreSearchTitle = sanitizeSpotifySearchQuery(
+        String(t.name)
+            .replace(/\s*[([].*$/, '')
+            .replace(/\s+-\s+.*$/, '')
+            .replace(/^(?:اغنية|أغنية|اغنيه|مهرجان)\s+/i, '')
+    ) || cleanTitle;
 
-        const artistList = (t.artists || []).map(a => sanitizeSpotifySearchQuery(a?.name || '')).filter(Boolean);
-        const allArtistsQuery = artistList.slice(0, 3).join(' ');
-        const primaryQuery = allArtistsQuery ? `${cleanTitle} ${allArtistsQuery}` : cleanTitle;
+    const artistList = (t.artists || []).map(a => sanitizeSpotifySearchQuery(a?.name || '')).filter(Boolean);
+    const allArtistsQuery = artistList.slice(0, 3).join(' ');
+    const primaryQuery = allArtistsQuery ? `${cleanTitle} ${allArtistsQuery}` : cleanTitle;
 
-        const collectedCandidates = [];
-        const primaryCandidates = await searchTracksFn(primaryQuery, 10);
-        if (Array.isArray(primaryCandidates)) {
-            collectedCandidates.push(...primaryCandidates);
-        }
+    // The fallback queries help if the title had suffixes/prefixes or multiple collaborators (e.g., sponsor in
+    // artists[0]), or if the cover uploader was delisted and only core title matches exist on Spotify
+    const queries = new Set([primaryQuery]);
+    if (artistList.length > 1) queries.add(`${coreSearchTitle} ${artistList.slice(1, 3).join(' ')}`);
+    queries.add(coreSearchTitle);
 
-        const initialMatch = findBestPlayableReplacement(deadItem, collectedCandidates, 'Spotify Search');
-        if (initialMatch && initialMatch.tier >= 1) {
-            return initialMatch;
-        }
-
-        // Fallback pass: if title had suffixes/prefixes or multiple collaborators (e.g., sponsor in artists[0]),
-        // or if the cover uploader was delisted and only core title matches exist on Spotify
-        const fallbackQueries = new Set();
-        if (artistList.length > 1) {
-            fallbackQueries.add(`${coreSearchTitle} ${artistList.slice(1, 3).join(' ')}`);
-        }
-        if (coreSearchTitle !== primaryQuery) {
-            fallbackQueries.add(coreSearchTitle);
-        }
-
-        for (const fbQuery of fallbackQueries) {
-            const fbCandidates = await searchTracksFn(fbQuery, 10);
-            if (Array.isArray(fbCandidates)) {
-                collectedCandidates.push(...fbCandidates);
-            }
-            const fbMatch = findBestPlayableReplacement(deadItem, collectedCandidates, 'Spotify Search');
-            if (fbMatch && fbMatch.tier >= 1) {
-                return fbMatch;
-            }
-        }
-
-        return findBestPlayableReplacement(deadItem, collectedCandidates, 'Spotify Search');
-    } catch (_) {
-        return null;
+    const collectedCandidates = [];
+    let best = null;
+    for (const query of queries) {
+        collectedCandidates.push(...await search(query));
+        best = findBestPlayableReplacement(deadItem, collectedCandidates, 'Spotify Search');
+        if (best?.tier >= 1) return best;
     }
+    if (!best && failure) throw failure;
+    return best;
 };
 
 /**
@@ -326,6 +312,30 @@ const classifyGenreBucket = (item, genreMap = new Map()) => {
     if (item?._isArabic) return 'arabic';
     const genres = (item?.track?.artists || []).flatMap(a => genreMap.get(a?.id) || a?.genres || []);
     return matchGenre(genres);
+};
+
+/**
+ * Spotify lists no genres for many artists. Their other songs can still tell: songs with a guest whose
+ * genre is known, or Arabic songs. Returns a Map of artist id to the family that most of those songs
+ * have. Artists without such songs, or with a tie, are left out.
+ */
+export const guessGenres = (songs, genreMap = new Map()) => {
+    const votes = new Map();
+    songs.forEach(item => {
+        const family = classifyGenreBucket(item, genreMap);
+        if (family === 'unknown') return;
+        (item.track.artists || []).filter(a => a?.id && !genreMap.get(a.id)?.length).forEach(({ id }) => {
+            const counts = votes.get(id) ?? new Map();
+            counts.set(family, (counts.get(family) || 0) + 1);
+            votes.set(id, counts);
+        });
+    });
+    const guesses = new Map();
+    votes.forEach((counts, id) => {
+        const [first, second] = [...counts].sort((a, b) => b[1] - a[1]);
+        if (!second || first[1] > second[1]) guesses.set(id, first[0]);
+    });
+    return guesses;
 };
 
 const GENRE_BUCKETS = {
@@ -341,15 +351,28 @@ const GENRE_BUCKETS = {
 /** The name of a genre family from splitByGenre, or null. */
 export const genreNameOf = (id) => GENRE_BUCKETS[id?.replace('gen-', '')]?.name ?? null;
 
-/** Groups tracks into genre families, with the size of each. */
-export const splitByGenre = (tracks = [], genreMap = new Map()) => {
+/**
+ * Groups tracks into genre families, with the size of each. `guesses` comes from guessGenres, and
+ * `guessed` counts the songs that are in a group because of it.
+ */
+export const splitByGenre = (tracks = [], genreMap = new Map(), guesses = new Map()) => {
     const groups = Object.fromEntries(Object.keys(GENRE_BUCKETS).map(key => [key, []]));
-    tracks.forEach(item => groups[classifyGenreBucket(item, genreMap)].push(item));
+    const guessed = {};
+    tracks.forEach(item => {
+        let family = classifyGenreBucket(item, genreMap);
+        const guess = family === 'unknown' && (item.track?.artists || []).map(a => guesses.get(a?.id)).find(Boolean);
+        if (guess) {
+            family = guess;
+            guessed[family] = (guessed[family] || 0) + 1;
+        }
+        groups[family].push(item);
+    });
     return Object.entries(GENRE_BUCKETS).map(([key, bucket]) => ({
         id: `gen-${key}`,
         ...bucket,
         tracks: groups[key],
         count: groups[key].length,
+        guessed: guessed[key] || 0,
         pct: Math.round((groups[key].length / Math.max(1, tracks.length)) * 100)
     }));
 };

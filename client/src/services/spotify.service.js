@@ -247,10 +247,14 @@ export const fetchCompletePlaylist = async (playlistId) => {
     return { items, snapshotId };
 };
 
-/** Looks up artists, mainly for their genres. Artists that could not be loaded are left out. */
+/**
+ * Looks up artists, mainly for their genres. Returns `{ artists, failedIds }`, where `failedIds` are the
+ * artists that could not be loaded.
+ */
 export const fetchArtistsBatch = async (artistIds, onProgress = null) => {
     const ids = [...new Set(artistIds.filter(Boolean))];
     const artists = [];
+    const failedIds = [];
     let done = 0;
     for (const group of inBatches(inBatches(ids, LOOKUP_BATCH_SIZE), PARALLEL_REQUESTS)) {
         await Promise.all(group.map(async (batch) => {
@@ -259,12 +263,13 @@ export const fetchArtistsBatch = async (artistIds, onProgress = null) => {
                 artists.push(...(answer.artists || []).filter(Boolean));
             } catch (err) {
                 logger.warn('Could not load a group of artists', err);
+                failedIds.push(...batch);
             }
             done += batch.length;
             onProgress?.(done, ids.length);
         }));
     }
-    return artists;
+    return { artists, failedIds };
 };
 
 /**

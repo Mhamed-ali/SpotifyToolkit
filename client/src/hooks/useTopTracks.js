@@ -3,10 +3,11 @@ import { explainError } from '../services/playlistChanges';
 import { compareRanking, rankGenres, rememberRanking } from '../services/topCharts';
 import { enrichTrack } from './useTrackStore';
 
+// Spotify calls the longest one "long_term" and calculates it from about a year
 export const TOP_RANGES = [
     { id: 'short_term', label: 'Last 4 weeks', short: '4-Week Top 50', playlistName: 'My Top 50, last 4 weeks' },
     { id: 'medium_term', label: 'Last 6 months', short: '6-Month Top 50', playlistName: 'My Top 50, last 6 months' },
-    { id: 'long_term', label: 'All time', short: 'All-Time Top 50', playlistName: 'My All-Time Top 50' },
+    { id: 'long_term', label: 'Last 12 months', short: '12-Month Top 50', playlistName: 'My Top 50, last 12 months' },
     { id: 'recent', label: 'Recently played', short: 'Recent 50', playlistName: 'Recently Played' }
 ];
 

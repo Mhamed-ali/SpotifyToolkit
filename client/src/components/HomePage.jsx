@@ -3,6 +3,7 @@ import { CircleCheck, Undo2 } from 'lucide-react';
 import { countByYearAdded } from '../services/trackViews';
 import Button from './Button';
 import ChangeText from './ChangeText';
+import ColumnChart from './ColumnChart';
 
 const MAX_YEARS = 14;
 
@@ -24,29 +25,12 @@ function Task({ count, title, text, action, onAction }) {
 function YearChart({ tracks, onOpenYear }) {
     const years = useMemo(() => countByYearAdded(tracks).slice(-MAX_YEARS), [tracks]);
     if (years.length < 2) return null;
-    const max = Math.max(...years.map(year => year.count));
     return (
-        <section className="panel" aria-label="Songs added each year">
-            <div className="panel-head"><h2>Songs added each year</h2></div>
-            <div className="columns">
-                {years.map(({ year, count }) => (
-                    <button
-                        type="button"
-                        key={year}
-                        disabled={count === 0}
-                        onClick={() => onOpenYear(String(year))}
-                        title="Show these songs"
-                    >
-                        <span className="column-count">
-                            {count > 0 && count.toLocaleString()}
-                            <span className="sr-only"> {count === 1 ? 'song' : 'songs'} added in</span>
-                        </span>
-                        <span className="column" style={{ '--ratio': count / max }} />
-                        <span className="note">{year}</span>
-                    </button>
-                ))}
-            </div>
-        </section>
+        <ColumnChart
+            title="Songs added each year"
+            columns={years.map(({ year, count }) => ({ id: String(year), label: year, name: `added in ${year}`, count }))}
+            onSelect={onOpenYear}
+        />
     );
 }
 

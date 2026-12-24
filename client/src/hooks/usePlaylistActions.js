@@ -83,8 +83,8 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
         return true;
     }, 'Nothing was removed');
 
-    /** `rows` comes from planReplacements. `alsoLike` likes the replacements for playlists the user cannot edit. */
-    const replace = (rows, { alsoLike }) => run('replace', async (ctx) => {
+    /** `rows` comes from planReplacements. Replacements without a playlist to edit go to Liked Songs. */
+    const replace = (rows) => run('replace', async (ctx) => {
         const jobs = new Map();
         rows.forEach(({ dead, match, playlists }) => playlists.forEach(playlist => {
             if (!jobs.has(playlist.id)) {
@@ -96,14 +96,15 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
         const contents = [...results];
         const messages = results.length > 0 ? [describeChanges(results, 'Replaced').text] : [];
 
-        const urisToLike = alsoLike
-            ? [...new Set(rows.filter(row => row.playlists.length === 0).map(row => row.match.track.uri))]
-            : [];
-        if (urisToLike.length > 0) {
+        const toLike = rows.filter(row => row.playlists.length === 0).map(row => ({ track: row.match.track }));
+        if (toLike.length > 0) {
+            const playlist = findPlaylist(PLAYLIST_IDS.LIKED_SONGS);
             try {
-                await provider.addTracksToPlaylist(PLAYLIST_IDS.LIKED_SONGS, urisToLike);
-                contents.push({ playlistId: PLAYLIST_IDS.LIKED_SONGS, items: null });
-                messages.push(`Added ${plural(urisToLike.length, 'song')} to Liked Songs.`);
+                const { added, missing, items } = await addMissingSongs(ctx, { playlist, candidates: toLike, action: 'Replace', isExact: true });
+                contents.push({ playlistId: playlist.id, items });
+                if (added > 0) messages.push(`Added ${plural(added, 'song')} to Liked Songs.`);
+                if (missing.length > 0) messages.push(`${plural(missing.length, 'song')} could not be added to Liked Songs, so try again.`);
+                if (added + missing.length === 0) messages.push('Your Liked Songs already have the new version.');
             } catch (err) {
                 logger.error('Could not add replacements to Liked Songs', err);
                 messages.push('Could not add the replacements to Liked Songs.');

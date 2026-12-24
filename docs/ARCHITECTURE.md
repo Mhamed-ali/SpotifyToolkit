@@ -52,6 +52,7 @@ client/src/
 ├── components/
 │   ├── Sidebar.jsx, PhoneTabs.jsx        # The menu: tools, playlists, account. Tabs on phones
 │   ├── HomePage, SmartPage, ComparePanel, TopTracksPanel, InsightsPanel, OptionsPanel
+│   ├── Fact, ColumnChart, MostPlayed   # Parts of Insights: a number with its explanation, songs over time, top five
 │   ├── Ranking, RankChange       # Top artists and genres, and what moved
 │   ├── SongToolbar, SongList, SongRow, SelectionBar   # The list, and what to do with ticked songs
 │   ├── Button, SegmentedControl, Modal, BarList       # Building blocks
@@ -83,6 +84,7 @@ client/src/
 │   ├── arabicCorrections.js      # What the user said about songs and artists
 │   ├── genres.js                 # Genre names to genre families
 │   ├── DuplicateDetector.js      # Duplicates, and which copy to keep
+│   ├── insights.js               # The numbers of the dashboard, for any period
 │   ├── analysis.utils.js         # Top artists, decades, genre groups, compare, replacement matching
 │   ├── ExcelExporter.js          # .xlsx files. The Excel library loads only when it is needed
 │   └── scanStatus.js             # The text and percentage of the loading bar
@@ -110,6 +112,7 @@ Playlists load one after another, each with 5 requests at a time, and the list f
 - **The next visit** loads only what changed (`songCache.js`). Spotify gives a playlist a new `snapshot_id` with every change, so a playlist with the same `snapshot_id` and total comes from the browser. Liked Songs has no `snapshot_id`: a new song goes to the first page and removing one changes the total, so if both are the same, the rest is not loaded. A playlist is forgotten when the app changes it, songs are kept for at most a week, and incomplete playlists are never kept. Changes to playlists do not rely on this: they always read the playlist from Spotify first.
 - Requests wait as long as Spotify asks (`429`), up to a minute. Reads are repeated after a lost connection or server error. A `POST` is never sent twice, because it could add songs twice.
 - When the access token expires during a long job, it is renewed once for all requests. If the login itself has ended, the app stops and returns to the login screen.
+- Artists whose genres could not be loaded are remembered (`failedIds` in `useArtistGenres.js`), so Insights can tell them from artists without a genre and load them again.
 
 ---
 
@@ -162,6 +165,10 @@ flowchart TD
     MATCH --> SWAP
 ```
 
+- **A failed search is not "no match".** `resolveSpotifyTrackReplacement` returns `null` only when Spotify answered and had nothing, and throws when a request failed.
+- **Read-only playlists:** `planReplacements` keeps the playlists the user cannot edit apart (`lockedPlaylists`). A song that is in no editable playlist goes to Liked Songs, through the same checked and undoable change as any other song that is added.
+- **Afterwards:** `sortUnavailable` (`changePlans.js`) takes out the unavailable songs that the user already has in a version that plays, so a replaced song does not come back in the count.
+
 ### 3.5 ↩️ Moving, and Undoing a Change (`playlistChanges.js` + `playlistBackups.js`)
 - **Move** adds the songs to the new playlist first, reads it again, and only then takes them out of the old ones. If they did not all arrive, nothing is removed.
 - **Undo:** a backup holds the songs a playlist had, and those the change was about to add. The backups of one change share a `changeId` and are undone together, the last one first. It stops when songs are missing, so undoing half of a move never loses a song. Songs added by the user in the meantime stay, at the end.
@@ -170,10 +177,13 @@ flowchart TD
 Every order is a `sortBy` name, and a shuffle is one with a random part, such as `shuffle:k3x9`. The place of a song follows from that name and its URI, so the list on the screen and the playlist that is saved have the same order. Saving uses only move requests, which keep the date each song was added. Songs that are already in the right relative order are not moved. A long playlist can need one request per song, so the button shows how far it is.
 
 ### 3.7 🏆 Rankings (`topCharts.js`)
-Spotify sends only the order of the top 50 songs and artists. Genres are ranked by the places of their artists. The browser remembers the last ranking of an earlier day for each list, and the arrows compare with that one.
+Spotify sends only the order of the top 50 songs and artists, for about 4 weeks, 6 months and 12 months, and no play counts. Genres are ranked by the places of their artists. The browser remembers the last ranking of an earlier day for each list, and the arrows compare with that one.
 
 ### 3.8 🪄 Smart Playlists (`smartPlaylists.js`)
 A smart playlist is a normal playlist on Spotify, with a rule that the browser remembers: the tool, its filters and the playlists it looked at. New songs are those that fit the rule, are not in the playlist, and were never added by the rule before, so that a song the user took out does not come back.
+
+### 3.9 📊 Insights (`insights.js`)
+A period is a value of the "date added" filter, so the numbers, the charts and the list below them always show the same songs. A song in several playlists counts once, on the day it was first added. `PERIODS` also names the top list of Spotify that fits each period best.
 
 ---
 

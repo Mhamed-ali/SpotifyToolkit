@@ -9,10 +9,11 @@ import {
     comparePlaylistTracks,
     countByDecade,
     genreNameOf,
+    guessGenres,
     splitByGenre
 } from '../src/services/analysis.utils.js';
 import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
-import { planRemoval, planReplacements } from '../src/services/changePlans.js';
+import { planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
 import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, markArabic, mergeCopies } from '../src/services/trackViews.js';
@@ -94,6 +95,24 @@ test('Insights: genres split every song into one group, with unknown genres apar
         'gen-arabic': 1, 'gen-hiphop': 1, 'gen-pop': 0, 'gen-rock': 1, 'gen-electronic': 0, 'gen-chill': 0, 'gen-unknown': 1
     });
     assert.ok(buckets.every(b => b.pct === b.count * 25));
+});
+
+test('Insights: a song without a genre gets the one of other songs by the artist', () => {
+    const genreMap = new Map([['rapper', ['hip hop']], ['rocker', ['rock']], ['nobody', []]]);
+    const by = (id, ...artists) => ({ track: song(id, { artists: artists.map(a => ({ id: a })) }) });
+    const library = [
+        by('1', 'nobody', 'rapper'), by('2', 'nobody', 'rapper'), by('3', 'nobody', 'rocker'), by('4', 'nobody'),
+        { ...by('5', 'singer'), _isArabic: true }, by('6', 'singer'),
+        by('7', 'torn', 'rapper'), by('8', 'torn', 'rocker'), by('9', 'torn'), by('10', 'alone')
+    ];
+    const guesses = guessGenres(library, genreMap);
+    assert.deepEqual([...guesses], [['nobody', 'hiphop'], ['singer', 'arabic']]);
+
+    const show = (buckets) => Object.fromEntries(buckets.filter(b => b.count > 0).map(b => [b.id, [b.count, b.guessed]]));
+    assert.deepEqual(show(splitByGenre(library, genreMap, guesses)), {
+        'gen-arabic': [2, 1], 'gen-hiphop': [4, 1], 'gen-rock': [2, 0], 'gen-unknown': [2, 0]
+    });
+    assert.equal(show(splitByGenre(library, genreMap))['gen-unknown'][0], 4);
 });
 
 test('Insights: a genre has the same name in a chart and in a rule', () => {
@@ -294,6 +313,25 @@ test('Replacing: in a bulk replace only exact matches start ticked', () => {
         .map(row => [row.dead.id, row.match.track.id, row.playlists.map(p => p.id).join(), row.isChecked]);
     assert.deepEqual(plan(true), [['d1', 'n1', 'mine', true], ['d2', 'n2', 'mine', false]]);
     assert.deepEqual(plan(false).map(row => row[3]), [true, true]);
+
+    // Adding to Liked Songs is a choice, so it is never ticked for many songs at once
+    const locked = (isBulk) => planReplacements(loaded('theirs', [song('d1')]), { replacements, canEdit: () => false, isBulk })[0];
+    assert.equal(locked(true).isChecked, false);
+    assert.equal(locked(false).isChecked, true);
+    assert.deepEqual(locked(true).lockedPlaylists.map(p => p.id), ['theirs']);
+});
+
+test('Unavailable songs: those in playlists of others are solved once the user has a version that plays', () => {
+    const rows = mergeCopies([
+        ...loaded('mine', [song('both'), song('own')]), ...loaded('theirs', [song('both'), song('had'), song('other'), song('none')])
+    ]);
+    const replacements = {
+        own: { track: song('n'), tier: 3 }, both: { track: song('n'), tier: 3 }, had: { track: song('n'), tier: 1 },
+        other: { track: song('n'), tier: 0.5 }, none: { track: song('m'), tier: 3 }
+    };
+    const { lockedIds, solvedIds } = sortUnavailable(rows, { replacements, canEdit: ({ id }) => id === 'mine', ownIds: new Set(['n']) });
+    assert.deepEqual([...lockedIds], ['had', 'other', 'none']);
+    assert.deepEqual([...solvedIds], ['had']);
 });
 
 test('Loading banner: the playlists, their songs, the genres, then nothing', () => {

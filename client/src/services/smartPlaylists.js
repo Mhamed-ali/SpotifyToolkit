@@ -61,9 +61,9 @@ export const markUpdated = (rule, items, now = new Date()) => ({
 
 /**
  * The songs that fit the rule and are not in its playlist yet. `songs` maps playlist ids to their
- * songs, and `detection` is what markArabic needs.
+ * songs, `detection` is what markArabic needs, and `genreGuesses` comes from guessGenres.
  */
-export const findNewSongs = (rule, { songs, detection, canEdit, now }) => {
+export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, now }) => {
     const inPlaylist = new Set((songs[rule.playlistId] || []).map(idOf));
     const seen = new Set(rule.seen);
     const sources = Object.entries(songs)
@@ -73,7 +73,7 @@ export const findNewSongs = (rule, { songs, detection, canEdit, now }) => {
     const candidates = rule.workflow === 'unsorted' ? findUnsorted(sources, canEdit) : sources;
     const rows = mergeCopies(markArabic(candidates, detection));
     const genre = rule.filters.genreId &&
-        splitByGenre(rows, detection.genreMap).find(bucket => bucket.id === rule.filters.genreId);
+        splitByGenre(rows, detection.genreMap, genreGuesses).find(bucket => bucket.id === rule.filters.genreId);
 
     return filterTracks(rows, {
         filters: rule.filters,

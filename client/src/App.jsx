@@ -49,6 +49,7 @@ import { countCorrections } from './services/arabicCorrections';
 import { planRemoval, planReplacements } from './services/changePlans';
 import { exportQuickList, exportTracks, restoreExportFields } from './services/ExcelExporter';
 import { ArabicDetector } from './services/filters/ArabicDetector';
+import { findPeriod } from './services/insights';
 import { listChanges } from './services/playlistBackups';
 import { isShuffle } from './services/playlistOrder';
 import { describeScan } from './services/scanStatus';
@@ -70,8 +71,7 @@ const PAGE_TEXT = {
     unsorted: 'Songs you liked that are in none of your playlists. Tick some, then save them to a playlist.',
     smart: 'Playlists that remember what belongs in them.',
     compare: 'See what one playlist has and another does not.',
-    top50: 'The songs, artists and genres you play most, and what you played last.',
-    insights: 'What your music is made of.'
+    insights: 'What your music is made of, and what you play.'
 };
 
 function App() {
@@ -81,7 +81,7 @@ function App() {
     const library = useLibrary({ provider, showToast });
     const { status, profile, load: loadLibrary, restoreLogin, addPlaylist } = library;
     const store = useTrackStore(provider);
-    const { genreMap, progress: genreProgress, load: loadGenres } = useArtistGenres(provider);
+    const { genreMap, progress: genreProgress, failedIds: failedArtistIds, load: loadGenres, retry: retryGenres } = useArtistGenres(provider);
     const { corrections, mark, forgetAll: forgetCorrections } = useCorrections(profile?.id);
     const smart = useSmartPlaylists(profile?.id);
 
@@ -192,8 +192,8 @@ function App() {
     const top = useTopTracks({
         provider,
         userId: profile?.id,
-        isActive: status === 'ready' && workflow === 'top50',
-        range: topRange
+        isActive: status === 'ready' && (workflow === 'top50' || workflow === 'insights'),
+        range: workflow === 'insights' ? findPeriod(filters.added).topRange : topRange
     });
     // There is no ranking of the songs played last
     const topView = workflow === 'top50' && topRange !== 'recent' ? topChoice : null;
@@ -237,25 +237,31 @@ function App() {
         corrections,
         canEdit
     });
-    const { detection, everySong, uniqueTracks, genreBuckets, activeGenre, baseTracks, shownTracks } = views;
+    const { detection, everySong, uniqueTracks, genreBuckets, genreGuesses, activeGenre, baseTracks } = views;
     const counts = { ...views.counts, smart: smart.rules.length };
     const songsByArtist = useMemo(() => (topView === 'artists'
         ? new Map(calculateTopArtists(everySong, true).map(({ name, count }) => [name, count]))
         : null), [topView, everySong]);
     const hasPopularity = useMemo(() => baseTracks.some(item => Number.isFinite(item.track.popularity)), [baseTracks]);
 
+    const replacementSearch = useReplacementSearch({
+        provider,
+        tracks: { insights: views.periodTracks, home: isLoadingSongs ? NOTHING : everySong }[workflow] ?? NOTHING,
+        songs: store.songs,
+        canEdit,
+        showToast
+    });
+    const { solvedIds } = replacementSearch;
+    // What is solved needs no attention, although the old song is still in a playlist of someone else
+    const shownTracks = useMemo(() => (filters.onlyUnavailable && solvedIds.size > 0
+        ? views.shownTracks.filter(item => !solvedIds.has(item.track.id))
+        : views.shownTracks), [filters.onlyUnavailable, solvedIds, views.shownTracks]);
+
     const duplicateStatus = workflow === 'duplicates' ? views.duplicateStatus : null;
     const { isTicked, selected: selectedTracks, toggle: toggleTrack, tickAllShown, clear: clearTicks } = useTicks({ shownTracks, duplicateStatus });
     const isAllSelected = shownTracks.length > 0 && selectedTracks.length === shownTracks.length;
     const duplicateOptions = workflow === 'duplicates' ? options : null;
     useEffect(clearTicks, [clearTicks, workflow, scopeIds, duplicateOptions, filters.arabicView]);
-
-    const replacementSearch = useReplacementSearch({
-        provider,
-        tracks: workflow === 'insights' ? uniqueTracks : NOTHING,
-        songs: store.songs,
-        showToast
-    });
 
     const refresh = useCallback(() => loadLibrary({
         onLoaded: () => {
@@ -268,7 +274,7 @@ function App() {
     const toolbarRef = useRef(null);
     const filterFromChart = (changes) => {
         changeFilters(changes);
-        const isFilterSet = Object.entries(changes).some(([key, value]) => key !== 'includeCollabs' && value !== null && value !== false);
+        const isFilterSet = Object.entries(changes).some(([key, value]) => !['includeCollabs', 'added'].includes(key) && value !== null && value !== false);
         if (isFilterSet && isPhone) toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
     };
 
@@ -393,13 +399,13 @@ function App() {
         setDialog({ type: 'remove', plan });
     };
 
-    const { unavailable, replacements } = replacementSearch;
+    const { toFix, replacements } = replacementSearch;
     const openReplaceDialog = useCallback((items, isBulk) => {
         const plan = planReplacements(items, { replacements, canEdit, isBulk });
         if (plan.length > 0) setDialog({ type: 'replace', plan });
     }, [replacements, canEdit]);
     const replaceOne = useCallback((item) => openReplaceDialog([item], false), [openReplaceDialog]);
-    const replaceAll = () => openReplaceDialog(unavailable, true);
+    const replaceAll = () => openReplaceDialog(toFix, true);
 
     // Only one whole playlist has an order to save, and Liked Songs has none
     const orderPlaylist = usesScope && !isWholeLibrary && scopePlaylists.length === 1 &&
@@ -449,9 +455,9 @@ function App() {
         ? smart.rules.map(rule => ({
             rule,
             playlist: playlists.find(p => p.id === rule.playlistId),
-            newSongs: findNewSongs(rule, { songs: store.songs, detection, canEdit })
+            newSongs: findNewSongs(rule, { songs: store.songs, detection, genreGuesses, canEdit })
         }))
-        : NOTHING), [workflow, smart.rules, playlists, store.songs, detection, canEdit]);
+        : NOTHING), [workflow, smart.rules, playlists, store.songs, detection, genreGuesses, canEdit]);
 
     const updateSmart = async (rule, playlist, newSongs) => {
         setUpdatingRuleId(rule.id);
@@ -505,11 +511,23 @@ function App() {
 
     const isTopMissing = top.needsLogin || top.error !== null;
     const topCount = { artists: top.artists.length, genres: top.genres.length }[topView];
-    const title = { artists: 'Top artists', genres: 'Top genres' }[topView] ?? findWorkflow(workflow).title;
+    const topRangeLabel = TOP_RANGES.find(r => r.id === topRange).label;
+    const topNumber = top.items.length > 0 ? `${top.items.length} ` : '';
+    const title = {
+        songs: `Your top ${topNumber}songs`,
+        artists: 'Your top artists',
+        genres: 'Your top genres'
+    }[topView] ?? (workflow === 'top50' ? topRangeLabel : findWorkflow(workflow).title);
+    const topText = {
+        songs: 'The songs you played most in the {range}. Number 1 is the one you played most.',
+        artists: 'The artists you played most in the {range}. Number 1 is the one you played most.',
+        genres: 'The genres of the artists you played most in the {range}.'
+    }[topView]?.replace('{range}', topRangeLabel.toLowerCase()) ?? 'The last songs you played, newest first.';
+    const pageText = workflow === 'top50' ? topText : PAGE_TEXT[workflow];
     const isSongPage = workflow !== 'home' && workflow !== 'smart' && (topView === null || topView === 'songs');
     const openMenu = () => setIsMenuOpen(true);
 
-    const unavailableCount = everySong.filter(item => isTrackUnplayableOrLocal(item) && !item.track.is_local).length;
+    const unavailableCount = (isLoadingSongs ? everySong : toFix).filter(item => isTrackUnplayableOrLocal(item) && !item.track.is_local).length;
     const homeTasks = [
         {
             id: 'duplicates',
@@ -569,10 +587,10 @@ function App() {
             <main className="page">
                 <PageHeader
                     title={workflow === 'songs' && !isWholeLibrary ? scopeName : { home: 'Your library' }[workflow] ?? title}
-                    count={isSongPage ? shownTracks.length : topCount}
+                    count={isSongPage && !(topView === 'songs' && shownTracks.length === top.items.length) ? shownTracks.length : topCount}
                     scope={usesScope ? scopeName : null}
                     onChangeScope={isPhone ? openMenu : null}
-                    text={!isPhone && usesScope && workflow !== 'songs' && !isWholeLibrary ? `In ${scopeName}. ${PAGE_TEXT[workflow]}` : PAGE_TEXT[workflow]}
+                    text={!isPhone && usesScope && workflow !== 'songs' && !isWholeLibrary ? `In ${scopeName}. ${pageText}` : pageText}
                 >
                     {isSongPage && (
                         <>
@@ -678,8 +696,22 @@ function App() {
                 {topView === 'genres' && !isTopMissing && <GenreRanking top={top} />}
                 {workflow === 'insights' && (
                     <InsightsPanel
-                        tracks={uniqueTracks}
-                        genreBuckets={genreBuckets}
+                        tracks={views.periodTracks}
+                        allTracks={uniqueTracks}
+                        genres={{
+                            buckets: genreBuckets,
+                            failedIds: failedArtistIds,
+                            isLoading: isViewLoading,
+                            onRetry: retryGenres
+                        }}
+                        top={top}
+                        onOpenTop={(range) => {
+                            setTopRange(range);
+                            setTopChoice('songs');
+                            openWorkflow('top50');
+                        }}
+                        showsPlaylists={scopePlaylists.length > 1}
+                        onOpenPlaylist={id => changeScope(new Set([id]))}
                         filters={filters}
                         onChangeFilters={filterFromChart}
                         replacementSearch={replacementSearch}

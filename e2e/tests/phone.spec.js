@@ -80,6 +80,19 @@ test('A tap on a chart goes to its songs', async ({ app, page }) => {
     await expect(app.titles.first()).toBeInViewport();
 });
 
+test('Numbers explain themselves with a tap', async ({ app, page }) => {
+    await app.start(library());
+    await tab(app, 'Insights').click();
+    for (const label of ['Popularity', 'Playing time']) {
+        await app.button(`What does ${label} mean?`).tap();
+        const help = page.locator('.fact').filter({ hasText: label }).getByRole('tooltip');
+        await expect(help).toBeVisible();
+        const box = await help.boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
+});
+
 test('The last song can be reached above the bars at the bottom', async ({ app, page }) => {
     await app.start(library({ liked: songs(30, 'Song', 'Adele') }));
     await app.go('All songs');

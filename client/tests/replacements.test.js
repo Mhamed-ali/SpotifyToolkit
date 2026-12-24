@@ -181,10 +181,6 @@ test('Replacements: found by recording code, then by title, artist and length, t
     assert.equal(exactDurAltMatch.tier, 0.5);
     assert.match(exactDurAltMatch.matchReason, /Same Title & Duration \(Hozier\)/);
 
-    const failedResolved = await resolveSpotifyTrackReplacement(deadItem, async () => {
-        throw new Error('Search down');
-    });
-    assert.equal(failedResolved, null);
     assert.equal(await resolveSpotifyTrackReplacement(null, null), null);
 });
 
@@ -197,4 +193,18 @@ test('Replacement matching: only the same song is exact', () => {
     assert.equal(isExact({ duration_ms: undefined }), false);
     assert.equal(isExact({ name: 'Hello Goodbye Again', duration_ms: 400000 }), false);
     assert.equal(isExact({ artists: [{ name: 'Lionel Richie' }], duration_ms: 201000 }), false);
+});
+
+test('Replacement search: a failed search is not the same as no match', async () => {
+    const dead = { track: song('dead', { name: 'Hello', artists: [{ name: 'Adele' }], is_playable: false, external_ids: { isrc: 'X1' } }) };
+    const down = async () => { throw new Error('Search down'); };
+    await assert.rejects(resolveSpotifyTrackReplacement(dead, down), /Search down/);
+    assert.equal(await resolveSpotifyTrackReplacement(dead, async () => []), null);
+    // One search failed and the other found nothing, so nobody knows
+    const byCode = async (query) => (query.startsWith('isrc:') ? down() : []);
+    await assert.rejects(resolveSpotifyTrackReplacement(dead, byCode), /Search down/);
+    // One search failed, but the other found the song
+    const found = song('new', { name: 'Hello', artists: [{ name: 'Adele' }] });
+    const byTitle = async (query) => (query.startsWith('isrc:') ? down() : [found]);
+    assert.equal((await resolveSpotifyTrackReplacement(dead, byTitle)).track.id, 'new');
 });

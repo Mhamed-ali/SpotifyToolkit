@@ -9,6 +9,8 @@
 
 **Spotify Toolkit 3.0** is a stateless, privacy-first web application that empowers Spotify users to deeply analyze, deduplicate, split, compare, and repair their music library (including `♥ Liked Songs` and all personal/collaborative playlists) using **100% real, non-deprecated Spotify Web APIs**.
 
+What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
+
 ---
 
 ## 2. Functional Requirements (FR)
@@ -79,16 +81,18 @@
 - **FR-6.1 (Live Time-Range Selector):** Users shall switch between:
   - `Last 4 Weeks` (`short_term` Top 50 Tracks & Top Artists)
   - `Last 6 Months` (`medium_term` Top 50 Tracks & Top Artists)
-  - `All Time` (`long_term` Top 50 Tracks & Top Artists)
+  - `Last 12 Months` (`long_term` Top 50 Tracks & Top Artists. Spotify calculates it from about a year, so it shall not be called all time)
   - `Recently Played` (Last 50 played tracks with playback timestamps)
-- **FR-6.2 (Artists, Genres and Arrows):** Users shall see their top 50 artists, with how many of their songs they have, and their top genres. Songs, artists and genres shall show how many places they moved since the last visit on an earlier day.
+- **FR-6.2 (Artists, Genres and Arrows):** The title and text shall say that these are the songs the user played most. Users shall see their top 50 artists, with how many of their songs they have, and their top genres. Songs, artists and genres shall show how many places they moved since the last visit on an earlier day.
 - **FR-6.3 (1-Click Top 50 Playlist Snapshot):** Users shall be able to save any Top 50 or Recently Played view to a new or existing playlist.
 
 ---
 
 ### FR-7: Workflow 5 — 📊 Insights, Health & Smart Genre Splitter (`insights`)
-- **FR-7.1 (KPI Cards):** Display Average Popularity (or that Spotify did not share it), Arabic share, Total Duration, Explicit Percentage, and an interactive **👻 Unavailable** card.
-- **FR-7.2 (🎸 Genre Splitter):** Sort the songs in scope into `🌙 Arabic & MENA`, `🎤 Hip-Hop & R&B`, `✨ Pop & Dance`, `🎸 Rock & Indie`, `🎹 Electronic & House`, `☕ Chill, Acoustic & Other` and `❔ Unknown Genre`, using their artists' Spotify genres. Clicking a group shall filter the list, so that **Save to playlist** saves that group.
+- **FR-7.1 (Dashboard):** For the chosen period, Insights shall show the number of songs, playing time, artists, Average Popularity (or that Spotify did not share it), Arabic share, explicit share, the middle release year and the busiest month. It shall chart the songs added over time and the playlists they went to, and show the top five of what the user played most.
+- **FR-7.1a (Period):** Users shall choose all time, the last year, 6, 3 or 1 months. The period counts the day a song was added. What was played most comes from the nearest list Spotify has (12 months, 6 months or 4 weeks), and shall be labelled with it.
+- **FR-7.1b (Explanations):** Every number shall say briefly what it is and what it means for the user, on hover, with the keyboard, and by tap on a phone.
+- **FR-7.2 (🎸 Genre Splitter):** Sort the songs in scope into `🌙 Arabic & MENA`, `🎤 Hip-Hop & R&B`, `✨ Pop & Dance`, `🎸 Rock & Indie`, `🎹 Electronic & House`, `☕ Chill, Acoustic & Other` and `❔ Unknown Genre`, using their artists' Spotify genres. A song whose artists have none shall get the genre of most of the main artist's other songs, if there is one. The app shall say how many songs got theirs that way, and why the rest is unknown: Spotify lists no genre, or the request failed, which can be tried again. Clicking a group shall filter the list, so that **Save to playlist** saves that group.
 - **FR-7.3 (🎤 Top Artists & 📅 Release Decades Charts):** Interactive horizontal bar charts that filter the track list by artist or release decade on click.
 - **FR-7.4 (🔄 3-Stage Unavailable / Locked Track Replacement Engine):**
   - **Detection (`isTrackUnplayableOrLocal`):** Flags tracks where `is_local === true`, `is_playable === false`, or `!id && !uri`. An empty `available_markets` list is not proof, because Spotify may play another copy of the song, so the client shall ask Spotify (`GET /v1/tracks?market=from_token`) before it calls such a song unavailable.
@@ -99,8 +103,10 @@
     - **Tier 2:** Normalized Title (edition suffixes stripped) + Primary Artist + Duration within `±3,000ms`.
     - **Tier 1:** Normalized Title + Shared Artist + Duration within `±5,000ms`.
   - **1-Click Preview & Swap:**
-    - Songs are marked `Unavailable`. When a playable version is found, **Hear new** plays it and **Replace** puts it in place (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
-    - **Replace N** lists every pair for approval. Only exact matches start ticked: the same ISRC, or the same title and artist within 3 seconds and not live versus studio. Replacements for read-only playlists are added to Liked Songs only if the user asks.
+    - Songs are marked `Unavailable`, `No match on Spotify` when nothing was found, or `Search failed` when Spotify did not answer, which can be tried again. When a playable version is found, **Hear new** plays it and **Replace** puts it in place (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
+    - **Replace N** lists every pair for approval. Only exact matches start ticked: the same ISRC, or the same title and artist within 3 seconds and not live versus studio. It shall say for each song what will happen.
+    - **Read-only playlists:** when a song is only in playlists of other people, the app shall say that they are read-only and that the song cannot be deleted or replaced there. The new version can be added to Liked Songs instead, and is never ticked for that by default.
+    - **Afterwards:** an unavailable song that the user already has in a version that plays shall not be listed as unavailable again. Its row in the playlist shall say so.
 
 ---
 
@@ -123,7 +129,8 @@
 
 ## 3. Non-Functional Requirements (NFR)
 
-- **NFR-1 (100% Real Spotify APIs — Zero Mocks):** Every feature must use live, non-deprecated Spotify Web API endpoints. Deprecated endpoints (`/v1/audio-features`, `/v1/recommendations`) and simulated/fake fallbacks are strictly prohibited.
+- **NFR-1 (100% Real Spotify APIs — Zero Mocks):** Every feature must use live, non-deprecated Spotify Web API endpoints. Deprecated endpoints (`/v1/audio-features`, `/v1/recommendations`) and simulated/fake fallbacks are strictly prohibited. The one estimate, a genre taken from the artist's other songs, shall be named as such.
+- **NFR-9 (Works for Every User):** A feature shall work for everyone who logs in. What needs a personal file or one special account shall not be built.
 - **NFR-2 (UI Responsiveness):** Long lists shall show the first `120` songs and more on request, so switching between playlists stays instant.
 - **NFR-3 (Rate-Limit Resilience):** All Spotify API calls in `spotify.service.js` shall automatically respect `429 Too Many Requests` (`Retry-After` / exponential backoff) and retry reads up to `3` times after a network failure or server error. A request that may have added songs shall not be sent again before the playlist is checked. Every request shall have a time limit.
 - **NFR-4 (Security & Log Redaction):** Neither the Express backend nor the client logger shall ever log raw OAuth tokens (`Bearer ...`, `access_token=...`, `refresh_token=...`); all sensitive tokens are automatically redacted as `[REDACTED]`.

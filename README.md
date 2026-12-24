@@ -17,8 +17,8 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 | **Unsorted** | Liked songs that are in none of your own playlists, ready to be saved or moved into one. |
 | **Smart playlists** | Playlists that remember what belongs in them, such as "Arabic songs, added this year". One tap adds the new songs that fit. A song that you take out does not come back. |
 | **Compare** | What one playlist has and another does not, what both have, or both together. Adds what is missing with one tap. |
-| **Top songs** | Your 50 most played songs and artists, and your top genres, of the last 4 weeks, 6 months or all time, with arrows for what moved since your last visit. Also what you played last. |
-| **Insights** | Playing time, genres, artists and decades. Choose a bar to see only those songs. Finds playable versions of songs that no longer play and puts them in their place. |
+| **Top songs** | Your 50 most played songs and artists, and your top genres, of the last 4 weeks, 6 months or 12 months, with arrows for what moved since your last visit. Also what you played last. |
+| **Insights** | A dashboard for all time, or the last year, 6, 3 or 1 months: what you added and when, playing time, artists, genres, decades, how well known your songs are, and what you play most. Every number explains itself. Choose a bar to see only those songs. Finds playable versions of songs that no longer play and puts them in their place. |
 
 **For the ticked songs, everywhere:** save to a new or existing playlist, **move** from one playlist to another, export to Excel, remove.
 
@@ -59,4 +59,5 @@ The screen tests (`e2e/`) use the app the way a person does, on a computer and o
 
 - **[Requirements](./docs/REQUIREMENTS.md):** what the app must do.
 - **[Architecture](./docs/ARCHITECTURE.md):** how it is built, and where it runs.
+- **[Dropped features](./docs/DROPPED_FEATURES.md):** what the app does not do, and why.
 - **[Deployment](./.agents/skills/vm-deploy/SKILL.md):** how a version goes live.

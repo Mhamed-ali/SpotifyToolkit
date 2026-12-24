@@ -20,9 +20,10 @@ function SongList({
         return <p className="empty" role="status">{isLoading ? 'Loading your songs...' : emptyText}</p>;
     }
 
-    const { replacements, noMatchIds, progress } = replacementSearch;
+    const { replacements, noMatchIds, failedIds, lockedIds, solvedIds, progress } = replacementSearch;
     const searchStateOf = ({ track }) => {
         if (track.is_playable !== false || track.is_local || replacements[track.id]) return null;
+        if (failedIds.has(track.id)) return 'failed';
         if (noMatchIds.has(track.id)) return 'no-match';
         return progress ? 'searching' : null;
     };
@@ -38,7 +39,11 @@ function SongList({
                         rank={ranks?.get(item._selectionKey)}
                         reason={showReasons ? item._arabicReason : null}
                         duplicate={duplicateStatus?.[item._selectionKey]}
-                        replacement={item.track.is_playable === false ? replacements[item.track.id] : undefined}
+                        replacement={item.track.is_playable === false && !solvedIds.has(item.track.id)
+                            ? replacements[item.track.id]
+                            : undefined}
+                        isLocked={lockedIds.has(item.track.id)}
+                        isSolved={solvedIds.has(item.track.id)}
                         searchState={searchStateOf(item)}
                         playingId={playingId}
                         isBusy={isBusy}

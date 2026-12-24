@@ -1,5 +1,5 @@
-/** Horizontal bars to choose from. `bars` is a list of `{ value, label, count }`. The active bar passes null. */
-function BarList({ title, extra, bars, active, onSelect }) {
+/** Horizontal bars to choose from. `bars` is a list of `{ value, label, count }`. The active bar passes null. `children` go below. */
+function BarList({ title, extra, bars, active, onSelect, children }) {
     const max = Math.max(1, ...bars.map(bar => bar.count));
     return (
         <section className="panel" aria-label={title}>
@@ -22,6 +22,7 @@ function BarList({ title, extra, bars, active, onSelect }) {
                     </button>
                 ))}
             </div>
+            {children}
         </section>
     );
 }

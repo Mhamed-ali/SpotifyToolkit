@@ -56,6 +56,7 @@ export const ADDED_OPTIONS = [
     { value: 'any', label: 'Added any time' },
     { value: '30d', label: 'Added in the last 30 days' },
     { value: '90d', label: 'Added in the last 3 months' },
+    { value: '180d', label: 'Added in the last 6 months' },
     { value: '365d', label: 'Added in the last 12 months' },
     { value: 'this-year', label: 'Added this year' }
 ];
@@ -69,6 +70,10 @@ const wasAddedIn = (addedAtMs, added, now) => {
     const year = added === 'this-year' ? new Date(now).getFullYear() : Number(added);
     return new Date(addedAtMs).getFullYear() === year;
 };
+
+/** The songs that were added in a period, which is a value of `filters.added`. */
+export const addedDuring = (tracks, added, now = Date.now()) =>
+    (added === 'any' ? tracks : tracks.filter(item => wasAddedIn(item._addedAtMs, added, now)));
 
 /** How many songs were added in each year, from the first to the last, with the empty years between. */
 export const countByYearAdded = (tracks) => {

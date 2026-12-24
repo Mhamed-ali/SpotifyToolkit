@@ -102,7 +102,7 @@ test.describe('Parts that do not load', () => {
         await expect(app.page.getByText('Spotify did not share')).toHaveCount(0);
 
         spotify.intercept = (method, path) => (path === '/me/top/artists' ? REFUSED : null);
-        await app.button('All time').click();
+        await app.button('Last 12 months').click();
         await expect(app.page.getByText('Spotify did not share top artists for this period.')).toBeVisible();
         await app.button('Genres', { exact: true }).click();
         await expect(app.page.getByText('Spotify did not share genres for your top artists.')).toBeVisible();
@@ -255,15 +255,45 @@ test.describe('Less used buttons', () => {
         app.spotify.searchResults = [live];
         await app.go('Insights');
         await app.button('Show and find replacements').click();
-        await app.row('Clocks').getByRole('button', { name: 'Replace' }).click();
-        await expect(app.dialog).toContainText("Check this one, in a playlist you can't edit");
-        const replace = app.dialog.getByRole('button', { name: /^Replace \d ticked/ });
-        await expect(replace).toBeDisabled();
-        await app.dialog.getByRole('checkbox', { name: /to my Liked Songs/ }).check();
-        await replace.click();
+        // For all songs at once, adding to Liked Songs is not ticked
+        await app.button('Review 1 found').first().click();
+        await expect(app.dialog.getByRole('checkbox')).not.toBeChecked();
+        await expect(app.dialog.getByRole('button', { name: /^Replace 0/ })).toBeDisabled();
+        await app.dialog.getByRole('button', { name: 'Cancel' }).click();
+
+        await expect(app.row('Clocks')).toContainText('Read-only playlist: can\'t delete or replace');
+        await app.row('Clocks').getByRole('button', { name: 'Add to Liked Songs' }).click();
+        await expect(app.dialog).toContainText('Check this one');
+        await expect(app.dialog).toContainText('"Top hits" is a read-only playlist of someone else, so the old song can\'t be deleted or replaced there. The new song is added to your Liked Songs instead.');
+        await app.dialog.getByRole('button', { name: 'Add 1 song to Liked Songs' }).click();
         await expect(app.toast).toContainText('Added 1 song to Liked Songs.');
         expect(app.spotify.names('Liked Songs')).toContain('Clocks - Live');
         expect(app.spotify.names('Top hits')).toEqual(['Clocks', 'Yellow']);
+
+        // The old song is still in the other playlist, but there is nothing left to do about it
+        await expect(app.titles).toHaveCount(0);
+        await expect(app.page.getByRole('region', { name: 'Unavailable songs' })).toHaveCount(0);
+        await app.page.locator('.chip', { hasText: 'Unavailable only' }).click();
+        await expect(app.row('Clocks')).toContainText('You have a version that plays');
+        await app.go('Home');
+        await expect(app.page.getByText('no longer plays')).toHaveCount(0);
+        await app.page.reload();
+        await app.settled();
+        await expect(app.page.getByText('no longer plays')).toHaveCount(0);
+    });
+
+    test('Liking a version that plays can be undone', async ({ app }) => {
+        await app.start(library({ catalog: [PLAYABLE_CLOCKS], playlists: { 'Top hits': { owner: SOMEONE_ELSE, songs: [GONE] } } }));
+        app.spotify.searchResults = [PLAYABLE_CLOCKS];
+        await app.go('Insights');
+        await expect(app.page.getByRole('region', { name: 'Unavailable songs' })).toContainText("All in read-only playlists of other people");
+        await app.button('Show and find replacements').click();
+        await app.row('Clocks').getByRole('button', { name: 'Add to Liked Songs' }).click();
+        await app.dialog.getByRole('button', { name: 'Add 1 song to Liked Songs' }).click();
+        await expect(app.toast).toContainText('Added 1 song to Liked Songs.');
+        await app.undo();
+        expect(app.spotify.names('Liked Songs')).not.toContain('Clocks');
+        await expect(app.row('Clocks')).toBeVisible();
     });
 
     test('Guests count as artists when asked', async ({ app, page }) => {

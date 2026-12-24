@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
-import { splitByGenre } from '../services/analysis.utils';
+import { guessGenres, splitByGenre } from '../services/analysis.utils';
 import { DuplicateDetector } from '../services/DuplicateDetector';
-import { filterTracks, findUnsorted, markArabic, mergeCopies } from '../services/trackViews';
+import { addedDuring, filterTracks, findUnsorted, markArabic, mergeCopies } from '../services/trackViews';
 
 const NOTHING = [];
 
@@ -10,7 +10,8 @@ const countArabic = (tracks) => tracks.filter(item => item._isArabic).length;
 /**
  * Everything the screens show about the loaded songs. `counts` and `everySong` cover the whole
  * library, and the rest the open tool: `scopeTracks` holds the songs of the chosen playlists, and
- * `ownTracks` those of a tool with a list of its own, or null.
+ * `ownTracks` those of a tool with a list of its own, or null. `periodTracks` are the songs of the open
+ * tool that were added in the chosen period.
  */
 export const useSongViews = ({
     workflow, playlists, songs, scopePlaylists, scopeTracks, ownTracks, filters, sortBy,
@@ -44,9 +45,11 @@ export const useSongViews = ({
         return isWholeLibrary ? everySong : mergeCopies(markArabic(scopeTracks, detection));
     }, [workflow, unsorted, ownTracks, scopeTracks, isWholeLibrary, everySong, detection]);
 
+    const genreGuesses = useMemo(() => guessGenres(everySong, genreMap), [everySong, genreMap]);
+    const periodTracks = useMemo(() => addedDuring(uniqueTracks, filters.added), [uniqueTracks, filters.added]);
     const genreBuckets = useMemo(
-        () => (workflow === 'insights' ? splitByGenre(uniqueTracks, genreMap) : NOTHING),
-        [workflow, uniqueTracks, genreMap]
+        () => (workflow === 'insights' ? splitByGenre(periodTracks, genreMap, genreGuesses) : NOTHING),
+        [workflow, periodTracks, genreMap, genreGuesses]
     );
     const activeGenre = genreBuckets.find(bucket => bucket.id === filters.genreId) ?? null;
 
@@ -76,6 +79,8 @@ export const useSongViews = ({
         },
         duplicateStatus: duplicates.duplicateStatusMap,
         uniqueTracks,
+        periodTracks,
+        genreGuesses,
         genreBuckets,
         activeGenre,
         baseTracks,

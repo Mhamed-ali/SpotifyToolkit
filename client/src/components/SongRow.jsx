@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Music2, Play, Square } from 'lucide-react';
+import { ExternalLink, Music2, Play, Square } from 'lucide-react';
 import { formatDuration } from '../utils/formatters';
 import { isTrackUnplayableOrLocal } from '../services/analysis.utils';
 import Button from './Button';
@@ -8,6 +8,10 @@ import RankChange from './RankChange';
 function Tag({ kind = '', title, children }) {
     return <span className={`tag ${kind}`} title={title}>{children}</span>;
 }
+
+/** Spotify's own search, so that the user can look for another version. */
+const searchLink = ({ name, artists = [] }) =>
+    `https://open.spotify.com/search/${encodeURIComponent(`${name} ${artists[0]?.name ?? ''}`.trim())}/tracks`;
 
 /** The playlists a song is in: the first by name, the others on hover or focus. */
 function PlaylistNames({ names }) {
@@ -23,7 +27,7 @@ function PlaylistNames({ names }) {
     );
 }
 
-function Tags({ item, rank, reason, duplicate, replacement, searchState }) {
+function Tags({ item, rank, reason, duplicate, replacement, isLocked, isSolved, searchState }) {
     return (
         <>
             {rank && <Tag>#{rank.place}</Tag>}
@@ -34,8 +38,11 @@ function Tags({ item, rank, reason, duplicate, replacement, searchState }) {
             {replacement && (
                 <Tag kind="good" title={`Playable version found: ${replacement.track.name}`}>{replacement.matchReason}</Tag>
             )}
+            {isLocked && <Tag title="The playlist belongs to someone else, so the song can't be deleted or replaced there">Read-only playlist: can&apos;t delete or replace</Tag>}
+            {isSolved && <Tag kind="good" title="It is in one of your own playlists or Liked Songs">You have a version that plays</Tag>}
             {searchState === 'searching' && <Tag>Searching Spotify...</Tag>}
-            {searchState === 'no-match' && <Tag>No match on Spotify</Tag>}
+            {searchState === 'no-match' && <Tag title="Spotify has no playable song with this title and artist">No match on Spotify</Tag>}
+            {searchState === 'failed' && <Tag kind="bad" title="Spotify did not answer. Search again later.">Search failed</Tag>}
             {reason && <Tag>{reason}</Tag>}
         </>
     );
@@ -44,11 +51,12 @@ function Tags({ item, rank, reason, duplicate, replacement, searchState }) {
 /**
  * One song. `rank` is its place in a ranking, as `{ place, change }`. `reason` says why it counts as
  * Arabic. `replacement` is a playable version of an
- * unavailable song, and `searchState` is 'searching', 'no-match' or null. Memoized, because a list
+ * unavailable song. `isLocked` means that the song is only in playlists the user cannot edit, and
+ * `isSolved` that the user has the replacement already. `searchState` is 'searching', 'no-match', 'failed' or null. Memoized, because a list
  * can show thousands of rows.
  */
 const SongRow = memo(function SongRow({
-    item, isTicked, rank, reason, duplicate, replacement, searchState, playingId, isBusy, onToggle, onPreview, onReplace
+    item, isTicked, rank, reason, duplicate, replacement, isLocked, isSolved, searchState, playingId, isBusy, onToggle, onPreview, onReplace
 }) {
     const { track } = item;
     const images = track.album?.images || [];
@@ -93,17 +101,25 @@ const SongRow = memo(function SongRow({
                     {item._releaseYear > 0 && <span className="note">, {item._releaseYear}</span>}
                 </span>
                 <span className="song-tags">
-                    <Tags item={item} rank={rank} reason={reason} duplicate={duplicate} replacement={replacement} searchState={searchState} />
+                    <Tags item={item} rank={rank} reason={reason} duplicate={duplicate} replacement={replacement} isLocked={isLocked} isSolved={isSolved} searchState={searchState} />
                 </span>
             </span>
             <PlaylistNames names={playlists} />
             <span className="song-time">{formatDuration(track.duration_ms)}</span>
+            {searchState === 'no-match' && (
+                <span className="song-actions" onClick={e => e.stopPropagation()}>
+                    <a className="button" href={searchLink(track)} target="_blank" rel="noreferrer">
+                        <ExternalLink size={18} aria-hidden="true" />
+                        <span>Look on Spotify<span className="sr-only"> for {track.name}</span></span>
+                    </a>
+                </span>
+            )}
             {replacement && (
                 <span className="song-actions" onClick={e => e.stopPropagation()}>
                     <Button icon={isPlayingReplacement ? Square : Play} onClick={e => preview(e, replacement.track, isPlayingReplacement)}>
                         {isPlayingReplacement ? 'Stop' : 'Hear new'}
                     </Button>
-                    <Button kind="primary" disabled={isBusy} onClick={() => onReplace(item)}>Replace</Button>
+                    <Button kind="primary" disabled={isBusy} onClick={() => onReplace(item)}>{isLocked ? 'Add to Liked Songs' : 'Replace'}</Button>
                 </span>
             )}
         </li>
