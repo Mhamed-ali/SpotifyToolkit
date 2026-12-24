@@ -13,7 +13,8 @@ const habibi = (id) => song(id, { name: `Habibi ${id}` });
 const context = (songs) => ({
     songs: Object.fromEntries(Object.entries(songs).map(([id, tracks]) => [id, loaded(id, tracks)])),
     detection: { strictMode: false, genreMap: new Map(), corrections: NO_CORRECTIONS },
-    canEdit: () => true
+    canEdit: () => true,
+    isMine: () => true
 });
 const rule = (extra = {}) => createRule({
     playlist: { id: 'smart', name: 'My Arabic' },

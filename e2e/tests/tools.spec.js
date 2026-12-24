@@ -1,5 +1,5 @@
 import { expect, test } from '../support/app.js';
-import { song, songs } from '../support/fakeSpotify.js';
+import { SOMEONE_ELSE, song, songs } from '../support/fakeSpotify.js';
 import { HELLO, KIFAK, LEVITATING, NOSS, NOUR, YELLOW, library } from '../support/library.js';
 
 test('Home counts the library and opens the right tool for each problem', async ({ app }) => {
@@ -25,6 +25,7 @@ test('Home counts the library and opens the right tool for each problem', async 
     await expect(app.heading).toHaveText('Arabic songs3');
     await app.go('Home');
     await app.button('2 songs added in 2021').click();
+    await expect(app.heading).toHaveText('Insights2');
     await expect(app.titles).toHaveText(['Nour El Ain', 'Yellow']);
     await expect(app.page.getByLabel('When songs were added')).toHaveValue('2021');
 });
@@ -336,6 +337,60 @@ test('Insights: the period changes the numbers, the charts and the list', async 
     await page.getByRole('region', { name: 'Playlists you added to' }).getByRole('button', { name: 'Party' }).click();
     await expect(app.count).toHaveText('2');
     await expect(page.getByRole('region', { name: 'Playlists you added to' })).toHaveCount(0);
+});
+
+test('Insights: only my own playlists and days count as added by me', async ({ app, page }) => {
+    const theirs = song('Theirs', 'Dua Lipa', { added: new Date().toISOString() });
+    const spotify = library({ playlists: { 'Party': [HELLO, NOSS], 'Top hits': { owner: SOMEONE_ELSE, songs: [YELLOW, theirs] } } });
+    await app.start(spotify);
+    await app.go('Insights');
+    const added = page.getByRole('region', { name: 'Playlists you added to' });
+    await expect(added.getByRole('button')).toHaveText([/^Liked Songs/, /^Party/]);
+    const period = page.getByRole('group', { name: 'Period' });
+    await period.getByRole('button', { name: '1 month' }).click();
+    await expect(app.titles).toHaveText(['Kifak Inta', 'Ah W Noss']);
+
+    await app.choosePlaylist('Top hits');
+    await expect(page.getByText('Songs that were added in the last 30 days.')).toBeVisible();
+    await expect(app.titles).toHaveText(['Theirs']);
+});
+
+test('Insights: a very long playing time is also given in days', async ({ app, page }) => {
+    await app.start(library({ liked: [song('Endless', 'Adele', { duration_ms: 184 * 3600000 + 29 * 60000 })], playlists: {} }));
+    await app.go('Insights');
+    await expect(page.locator('.fact').filter({ hasText: 'Playing time' })).toContainText('184 hr 29 minThat is 7 days, 16 hr');
+});
+
+test('Insights: unavailable songs are there in every period, and so is a failed check', async ({ app, page }) => {
+    const doubtful = song('Maybe', 'Adele', { is_playable: undefined, available_markets: [] });
+    const spotify = library({ liked: [doubtful, YELLOW, KIFAK] });
+    const refuse = (method, path) => (path === '/tracks' ? [400, { error: { status: 400, message: 'Bad' } }] : null);
+    const answer = (method, path) => (path === '/tracks' ? [200, { tracks: [{ ...doubtful, is_playable: false }] }] : null);
+    spotify.intercept = refuse;
+    await app.start(spotify);
+    const notice = page.getByText('Spotify did not say whether 1 song still plays');
+    await expect(notice).toBeVisible();
+    await app.go('Insights');
+    await expect(notice).toBeVisible();
+    const unavailable = page.getByRole('region', { name: 'Unavailable songs' });
+    await expect(unavailable).toContainText('1 unavailable song');
+    spotify.intercept = answer;
+    await app.button('Check again').click();
+    await expect(notice).toHaveCount(0);
+    await expect(unavailable).toContainText('2 unavailable songs');
+
+    await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '1 month' }).click();
+    await expect(unavailable).toContainText('2 unavailable songs');
+    await app.button('Show and find replacements').click();
+    await expect(app.titles).toHaveText(['Maybe', 'Clocks']);
+    await expect(app.titles.first()).toBeInViewport();
+
+    // Without an answer on the next visit, what Spotify said before still counts
+    spotify.intercept = refuse;
+    await page.reload();
+    await app.settled();
+    await expect(page.getByText('2songs that no longer play')).toBeVisible();
+    await expect(notice).toHaveCount(0);
 });
 
 test('Insights: what I play most, with all of it one tap away', async ({ app, page }) => {

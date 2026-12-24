@@ -1,5 +1,5 @@
 import { splitByGenre } from './analysis.utils.js';
-import { ADDED_OPTIONS, NO_FILTERS, filterTracks, findUnsorted, markArabic, mergeCopies } from './trackViews.js';
+import { ADDED_OPTIONS, NO_FILTERS, filterTracks, findUnsorted, markArabic, mergeCopies, withOwnDates } from './trackViews.js';
 
 /**
  * Smart playlists: normal playlists on Spotify, with a rule that this browser remembers. The rule
@@ -62,8 +62,9 @@ export const markUpdated = (rule, items, now = new Date()) => ({
 /**
  * The songs that fit the rule and are not in its playlist yet. `songs` maps playlist ids to their
  * songs, `detection` is what markArabic needs, and `genreGuesses` comes from guessGenres.
+ * `isMine(copy)` says which copies the user added, because Insights looks at those days only.
  */
-export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, now }) => {
+export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, isMine, now }) => {
     const inPlaylist = new Set((songs[rule.playlistId] || []).map(idOf));
     const seen = new Set(rule.seen);
     const sources = Object.entries(songs)
@@ -71,7 +72,8 @@ export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, no
         .flatMap(([, items]) => items);
 
     const candidates = rule.workflow === 'unsorted' ? findUnsorted(sources, canEdit) : sources;
-    const rows = mergeCopies(markArabic(candidates, detection));
+    const merged = mergeCopies(markArabic(candidates, detection));
+    const rows = rule.workflow === 'insights' ? withOwnDates(merged, isMine) : merged;
     const genre = rule.filters.genreId &&
         splitByGenre(rows, detection.genreMap, genreGuesses).find(bucket => bucket.id === rule.filters.genreId);
 

@@ -224,15 +224,20 @@ test('Playability: answers are matched by position, and a failed check claims no
     await withSpotify(url => {
         const asked = param(url, 'ids').split(',');
         if (asked.includes('t50')) return reply({}, 403);
-        // t0 plays through another copy, t1 cannot be played, t2 is unknown to Spotify
+        // t0 plays through another copy, t1 cannot be played, t2 is no longer on Spotify, t3 has no answer
         const answers = asked.map(id => ({ id: id === 't0' ? 'other-copy' : id, is_playable: id !== 't1' }));
-        answers[2] = null;
+        if (asked.includes('t2')) {
+            answers[2] = null;
+            delete answers[3].is_playable;
+        }
         return reply({ tracks: answers });
     }, async () => {
-        const playability = await spotify.fetchPlayability(Array.from({ length: 60 }, (_, i) => `t${i}`));
+        const playability = await spotify.fetchPlayability(Array.from({ length: 130 }, (_, i) => `t${i}`));
         assert.equal(playability.get('t0'), true);
         assert.equal(playability.get('t1'), false);
-        assert.equal(playability.has('t2'), false);
+        assert.equal(playability.get('t2'), false);
+        assert.equal(playability.has('t3'), false);
+        assert.equal(playability.get('t120'), true);
         assert.equal(playability.has('t50'), false);
     });
 });

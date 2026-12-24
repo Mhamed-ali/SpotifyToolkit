@@ -275,7 +275,8 @@ export const fetchArtistsBatch = async (artistIds, onProgress = null) => {
 /**
  * Asks Spotify which songs this user can play. An empty `available_markets` list does not answer
  * that, because Spotify may play another copy of the same song ("track relinking").
- * Returns a Map of track id to true or false. Songs Spotify gave no answer for are left out.
+ * Returns a Map of track id to true or false. A song that Spotify no longer knows cannot be played, and
+ * one whose request failed is left out.
  */
 export const fetchPlayability = async (trackIds) => {
     const playability = new Map();
@@ -285,11 +286,12 @@ export const fetchPlayability = async (trackIds) => {
             ({ tracks = [] } = await requestJson(`/tracks?ids=${batch.join(',')}&market=from_token`));
         } catch (err) {
             logger.warn('Could not check which songs are playable', err);
-            break;
+            continue;
         }
         // Matched by position: when Spotify plays another copy, the answer carries that copy's id
         batch.forEach((id, idx) => {
-            if (typeof tracks[idx]?.is_playable === 'boolean') playability.set(id, tracks[idx].is_playable);
+            if (tracks[idx] === null) playability.set(id, false);
+            else if (typeof tracks[idx]?.is_playable === 'boolean') playability.set(id, tracks[idx].is_playable);
         });
     }
     return playability;

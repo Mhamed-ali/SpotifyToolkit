@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { guessGenres, splitByGenre } from '../services/analysis.utils';
 import { DuplicateDetector } from '../services/DuplicateDetector';
-import { addedDuring, filterTracks, findUnsorted, markArabic, mergeCopies } from '../services/trackViews';
+import { addedDuring, filterTracks, findUnsorted, markArabic, mergeCopies, withOwnDates } from '../services/trackViews';
 
 const NOTHING = [];
 
@@ -11,11 +11,12 @@ const countArabic = (tracks) => tracks.filter(item => item._isArabic).length;
  * Everything the screens show about the loaded songs. `counts` and `everySong` cover the whole
  * library, and the rest the open tool: `scopeTracks` holds the songs of the chosen playlists, and
  * `ownTracks` those of a tool with a list of its own, or null. `periodTracks` are the songs of the open
- * tool that were added in the chosen period.
+ * tool that were added in the chosen period. Insights looks at the days the user added songs (`isMine`), and
+ * the other tools at the days anybody did.
  */
 export const useSongViews = ({
     workflow, playlists, songs, scopePlaylists, scopeTracks, ownTracks, filters, sortBy,
-    options, genreMap, corrections, canEdit
+    options, genreMap, corrections, canEdit, isMine
 }) => {
     const isWholeLibrary = scopePlaylists === playlists;
     const isArabicView = workflow === 'arabic';
@@ -42,8 +43,9 @@ export const useSongViews = ({
     const uniqueTracks = useMemo(() => {
         if (workflow === 'unsorted') return mergeCopies(markArabic(unsorted, detection));
         if (ownTracks) return markArabic(ownTracks, detection);
-        return isWholeLibrary ? everySong : mergeCopies(markArabic(scopeTracks, detection));
-    }, [workflow, unsorted, ownTracks, scopeTracks, isWholeLibrary, everySong, detection]);
+        const rows = isWholeLibrary ? everySong : mergeCopies(markArabic(scopeTracks, detection));
+        return workflow === 'insights' ? withOwnDates(rows, isMine) : rows;
+    }, [workflow, unsorted, ownTracks, scopeTracks, isWholeLibrary, everySong, detection, isMine]);
 
     const genreGuesses = useMemo(() => guessGenres(everySong, genreMap), [everySong, genreMap]);
     const periodTracks = useMemo(() => addedDuring(uniqueTracks, filters.added), [uniqueTracks, filters.added]);

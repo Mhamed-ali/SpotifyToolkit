@@ -6,6 +6,7 @@
 const DATABASE = 'toolkit_songs';
 const STORE = 'playlists';
 const GENRES = 'genres';
+const PLAYABILITY = 'playability';
 // Spotify does not say when a song stops playing or gets more popular, so loaded songs are not kept for long
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -75,5 +76,11 @@ export const writeGenres = (added) => withStore('readwrite', store => {
         store.put({ genres: new Map([...(saved?.genres ?? []), ...added]), savedAt: saved?.savedAt ?? Date.now() }, GENRES);
     };
 });
+
+/** What Spotify last said about songs that may not play: a Map of track id to true or false. */
+export const readPlayability = async () => (await read(PLAYABILITY))?.answers ?? new Map();
+
+export const writePlayability = (answers) => withStore('readwrite', store =>
+    store.put({ answers, savedAt: Date.now() }, PLAYABILITY));
 
 export const forgetEverything = () => withStore('readwrite', store => store.clear());

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    PERIODS, busiestMonth, countArtists, countBefore, countByPlaylist, countOverTime, describePopularity,
+    PERIODS, busiestMonth, countArtists, countBefore, countByPlaylist, countOverTime, describeLongTime, describePopularity,
     explainUnknown, findPeriod, middleYear
 } from '../src/services/insights.js';
-import { ADDED_OPTIONS, addedDuring, mergeCopies } from '../src/services/trackViews.js';
+import { PLAYLIST_IDS, isAddedBy } from '../src/models/Playlist.js';
+import { ADDED_OPTIONS, addedDuring, mergeCopies, withOwnDates } from '../src/services/trackViews.js';
 import { loaded, song } from './helpers.js';
 
 const NOW = new Date(2026, 11, 24, 12).getTime();
@@ -70,8 +71,38 @@ test('Dashboard: playlists count the copies that were added in the period', () =
     const rows = mergeCopies([
         ...loaded('a', [song('1'), song('2')]).map(at(200)), ...loaded('b', [song('1')]).map(at(5)), ...loaded('c', [song('3'), song('4')]).map(at(5))
     ]);
-    assert.deepEqual(countByPlaylist(rows, '30d', NOW).map(({ id, count }) => [id, count]), [['c', 2], ['b', 1]]);
-    assert.deepEqual(countByPlaylist(rows, 'any', NOW).map(({ id, count }) => [id, count]), [['a', 2], ['c', 2], ['b', 1]]);
+    assert.deepEqual(countByPlaylist(rows, '30d', () => true, NOW).map(({ id, count }) => [id, count]), [['c', 2], ['b', 1]]);
+    assert.deepEqual(countByPlaylist(rows, 'any', () => true, NOW).map(({ id, count }) => [id, count]), [['a', 2], ['c', 2], ['b', 1]]);
+    const isMine = ({ sourcePlaylist }) => sourcePlaylist.id !== 'c';
+    assert.deepEqual(countByPlaylist(rows, 'any', isMine, NOW).map(({ id }) => id), ['a', 'b']);
+});
+
+test('Dashboard: only the days the user added a song count, not those of other people', () => {
+    const copy = (playlist, days, addedBy) => ({
+        track: song('1'), sourcePlaylist: playlist, added_by: addedBy && { id: addedBy }, _addedAtMs: NOW - days * DAY
+    });
+    const mine = { id: 'mine', owner: { id: 'me' } };
+    const shared = { id: 'shared', owner: { id: 'you' }, collaborative: true };
+    const followed = { id: 'followed', owner: { id: 'you' } };
+    const isMine = (item) => isAddedBy(item, 'me');
+    const daysAgo = (...copies) => {
+        const [{ _addedAtMs: at }] = withOwnDates(mergeCopies(copies), isMine);
+        return at && Math.round((NOW - at) / DAY);
+    };
+    assert.equal(daysAgo(copy(followed, 900, 'you'), copy(mine, 5, 'me')), 5);
+    assert.equal(daysAgo(copy(shared, 50, 'you'), copy(shared, 20, 'me'), copy(mine, 5)), 20);
+    assert.equal(daysAgo(copy(followed, 900, 'you'), copy(shared, 50, 'you')), 0);
+    assert.equal(daysAgo(copy({ id: PLAYLIST_IDS.LIKED_SONGS }, 7)), 7);
+});
+
+test('Dashboard: a long playing time also in days, months and years', () => {
+    const hour = 60;
+    const day = 24 * hour;
+    assert.equal(describeLongTime(23 * hour + 59), null);
+    assert.equal(describeLongTime(day), '1 day');
+    assert.equal(describeLongTime(184 * hour + 29), '7 days, 16 hr');
+    assert.equal(describeLongTime(30 * day + 5), '1 month');
+    assert.equal(describeLongTime((2 * 365 + 60 + 1) * day + hour), '2 years, 2 months, 1 day, 1 hr');
 });
 
 test('Dashboard: popularity in words, and why genres are unknown', () => {

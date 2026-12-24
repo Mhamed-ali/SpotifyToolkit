@@ -23,7 +23,7 @@ function Notice({ title, children, action, onAction }) {
 }
 
 /** Says what is missing from the lists below, so that nobody trusts a count that is too low. */
-function Notices({ status, isForbidden, isPartial, problems, explainsUnreadable, onRefresh, onRetry }) {
+function Notices({ status, isForbidden, isPartial, problems, uncheckedCount, explainsUnreadable, onRefresh, onRetry, onCheckAgain }) {
     const unfinished = problems.filter(problem => problem.kind !== 'no-access');
     const missingSongs = unfinished.reduce((sum, problem) => sum + (problem.missing || 0), 0);
     const unreadable = problems.filter(problem => problem.kind === 'no-access');
@@ -49,6 +49,11 @@ function Notices({ status, isForbidden, isPartial, problems, explainsUnreadable,
                 <Notice title="Not everything could be loaded" action="Try again" onAction={onRetry}>
                     {nameList(unfinished)} {unfinished.length === 1 ? 'is' : 'are'} incomplete
                     {missingSongs > 0 && ` (${missingSongs.toLocaleString()} songs missing)`}, so the counts below are too low.
+                </Notice>
+            )}
+            {uncheckedCount > 0 && (
+                <Notice title="Some songs could not be checked" action="Check again" onAction={onCheckAgain}>
+                    Spotify did not say whether {uncheckedCount.toLocaleString()} {uncheckedCount === 1 ? 'song still plays' : 'songs still play'}, so unavailable songs may be missing below.
                 </Notice>
             )}
             {explainsUnreadable && unreadable.length > 0 && (

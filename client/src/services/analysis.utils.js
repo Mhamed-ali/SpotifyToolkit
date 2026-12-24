@@ -53,6 +53,7 @@ export const calculatePlaylistStats = (tracks = []) => {
     const hours = Math.floor(totalMinutes / 60);
 
     return {
+        minutes: totalMinutes,
         duration: hours > 0 ? `${hours} hr ${totalMinutes % 60} min` : `${totalMinutes} min`,
         explicitPercent: songs.length > 0 ? Math.round((songs.filter(t => t.explicit).length / songs.length) * 100) : 0,
         avgPopularity: popularities.length > 0 ? Math.round(average(popularities)) : null

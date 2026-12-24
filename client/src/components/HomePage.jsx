@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CircleCheck, Undo2 } from 'lucide-react';
-import { countByYearAdded } from '../services/trackViews';
+import { countByYearAdded, withOwnDates } from '../services/trackViews';
 import Button from './Button';
 import ChangeText from './ChangeText';
 import ColumnChart from './ColumnChart';
@@ -22,8 +22,8 @@ function Task({ count, title, text, action, onAction }) {
     );
 }
 
-function YearChart({ tracks, onOpenYear }) {
-    const years = useMemo(() => countByYearAdded(tracks).slice(-MAX_YEARS), [tracks]);
+function YearChart({ tracks, isMine, onOpenYear }) {
+    const years = useMemo(() => countByYearAdded(withOwnDates(tracks, isMine)).slice(-MAX_YEARS), [tracks, isMine]);
     if (years.length < 2) return null;
     return (
         <ColumnChart
@@ -54,8 +54,8 @@ function RecentChanges({ changes, isBusy, onUndo, onOpenBackups }) {
     );
 }
 
-/** The library at a glance. `tasks` is a list of `{ id, count, title, text, action, onAction }`. */
-function HomePage({ tracks, playlistCount, arabicCount, isLoading, tasks, onOpenYear, onOpenArabic, recentChanges }) {
+/** The library at a glance. `isMine(copy)` says which copies of songs the user added, and `tasks` is a list of `{ id, count, title, text, action, onAction }`. */
+function HomePage({ tracks, isMine, playlistCount, arabicCount, isLoading, tasks, onOpenYear, onOpenArabic, recentChanges }) {
     const open = tasks.filter(task => task.count > 0);
     const arabicShare = tracks.length > 0 ? Math.round((arabicCount / tracks.length) * 100) : 0;
     return (
@@ -87,7 +87,7 @@ function HomePage({ tracks, playlistCount, arabicCount, isLoading, tasks, onOpen
             </section>
 
             <div className="charts two">
-                <YearChart tracks={tracks} onOpenYear={onOpenYear} />
+                <YearChart tracks={tracks} isMine={isMine} onOpenYear={onOpenYear} />
                 <RecentChanges {...recentChanges} />
             </div>
         </>

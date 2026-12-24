@@ -34,6 +34,15 @@ export const mergeCopies = (tracks) => {
     return [...rows.values()];
 };
 
+/**
+ * The same rows, with the day the user added each song first. Songs that only others added, such as those
+ * in a playlist the user follows, get no date. `isMine(copy)` says which copies the user added.
+ */
+export const withOwnDates = (rows, isMine) => rows.map(row => {
+    const days = (row._instances ?? [row]).filter(isMine).map(copy => copy._addedAtMs).filter(at => at > 0);
+    return { ...row, _addedAtMs: days.length > 0 ? Math.min(...days) : 0 };
+});
+
 /** The Liked Songs that are in no other playlist of the user. `isOwn(playlist)` says which are theirs. */
 export const findUnsorted = (tracks, isOwn) => {
     const liked = tracks.filter(item => isLikedSongs(item.sourcePlaylist));

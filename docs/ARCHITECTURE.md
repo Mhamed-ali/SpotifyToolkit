@@ -165,6 +165,7 @@ flowchart TD
     MATCH --> SWAP
 ```
 
+- **A failed check is not "plays".** `useTrackStore.js` keeps the songs that Spotify could not be asked about in `uncheckedIds`, and the last answers in IndexedDB.
 - **A failed search is not "no match".** `resolveSpotifyTrackReplacement` returns `null` only when Spotify answered and had nothing, and throws when a request failed.
 - **Read-only playlists:** `planReplacements` keeps the playlists the user cannot edit apart (`lockedPlaylists`). A song that is in no editable playlist goes to Liked Songs, through the same checked and undoable change as any other song that is added.
 - **Afterwards:** `sortUnavailable` (`changePlans.js`) takes out the unavailable songs that the user already has in a version that plays, so a replaced song does not come back in the count.
@@ -183,7 +184,7 @@ Spotify sends only the order of the top 50 songs and artists, for about 4 weeks,
 A smart playlist is a normal playlist on Spotify, with a rule that the browser remembers: the tool, its filters and the playlists it looked at. New songs are those that fit the rule, are not in the playlist, and were never added by the rule before, so that a song the user took out does not come back.
 
 ### 3.9 📊 Insights (`insights.js`)
-A period is a value of the "date added" filter, so the numbers, the charts and the list below them always show the same songs. A song in several playlists counts once, on the day it was first added. `PERIODS` also names the top list of Spotify that fits each period best.
+A period is a value of the "date added" filter, so the numbers, the charts and the list below them always show the same songs. A song in several playlists counts once, on the day the user first added it (`withOwnDates` in `trackViews.js`, `isAddedBy` in `Playlist.js`). Songs that only others added have no day, so they are in the numbers for all time but in no shorter period. `PERIODS` also names the top list of Spotify that fits each period best.
 
 ---
 

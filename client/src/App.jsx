@@ -42,7 +42,7 @@ import { useTicks } from './hooks/useTicks';
 import { useToast } from './hooks/useToast';
 import { TOP_RANGES, songKey, useTopTracks } from './hooks/useTopTracks';
 import { useTrackStore } from './hooks/useTrackStore';
-import { PLAYLIST_IDS, canEditPlaylist, createLikedSongs, isLikedSongs } from './models/Playlist';
+import { PLAYLIST_IDS, canEditPlaylist, createLikedSongs, isAddedBy, isLikedSongs } from './models/Playlist';
 import { getMusicProvider } from './providers/ProviderFactory';
 import { calculateTopArtists, comparePlaylistTracks, isTrackUnplayableOrLocal } from './services/analysis.utils';
 import { countCorrections } from './services/arabicCorrections';
@@ -62,6 +62,7 @@ const provider = getMusicProvider();
 
 const WHOLE_LIBRARY = new Set(['ALL']);
 const NOTHING = [];
+const isAnyones = () => true;
 const RECENT_CHANGES = 4;
 
 const PAGE_TEXT = {
@@ -160,11 +161,16 @@ function App() {
     );
     const canEdit = useCallback((playlist) => canEditPlaylist(playlist, profile?.id), [profile?.id]);
 
+    const isMine = useCallback((copy) => isAddedBy(copy, profile?.id), [profile?.id]);
+
     const scopePlaylists = useMemo(() => {
         const chosen = playlists.filter(p => scopeIds.has(p.id));
         // The chosen playlists can disappear after a refresh
         return !usesScope || scopeIds.has('ALL') || chosen.length === 0 ? playlists : chosen;
     }, [playlists, scopeIds, usesScope]);
+    // In playlists of others only, there are no days of the user to look at
+    const isOnlyOfOthers = scopePlaylists.length > 0 && !scopePlaylists.some(canEdit);
+    const countsAsMine = isOnlyOfOthers ? isAnyones : isMine;
     const isWholeLibrary = scopePlaylists === playlists;
     const scopeName = isWholeLibrary ? 'Everything' : scopePlaylists.map(p => p.name).join(' + ');
 
@@ -235,7 +241,8 @@ function App() {
         options,
         genreMap,
         corrections,
-        canEdit
+        canEdit,
+        isMine: countsAsMine
     });
     const { detection, everySong, uniqueTracks, genreBuckets, genreGuesses, activeGenre, baseTracks } = views;
     const counts = { ...views.counts, smart: smart.rules.length };
@@ -246,7 +253,7 @@ function App() {
 
     const replacementSearch = useReplacementSearch({
         provider,
-        tracks: { insights: views.periodTracks, home: isLoadingSongs ? NOTHING : everySong }[workflow] ?? NOTHING,
+        tracks: { insights: uniqueTracks, home: isLoadingSongs ? NOTHING : everySong }[workflow] ?? NOTHING,
         songs: store.songs,
         canEdit,
         showToast
@@ -275,7 +282,9 @@ function App() {
     const filterFromChart = (changes) => {
         changeFilters(changes);
         const isFilterSet = Object.entries(changes).some(([key, value]) => !['includeCollabs', 'added'].includes(key) && value !== null && value !== false);
-        if (isFilterSet && isPhone) toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
+        // Songs to fix are hard to find below the charts, also on a computer. The charts may change size first
+        if (changes.onlyUnavailable) requestAnimationFrame(() => toolbarRef.current?.scrollIntoView());
+        else if (isFilterSet && isPhone) toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
     };
 
     // =========================================================================
@@ -455,9 +464,9 @@ function App() {
         ? smart.rules.map(rule => ({
             rule,
             playlist: playlists.find(p => p.id === rule.playlistId),
-            newSongs: findNewSongs(rule, { songs: store.songs, detection, genreGuesses, canEdit })
+            newSongs: findNewSongs(rule, { songs: store.songs, detection, genreGuesses, canEdit, isMine })
         }))
-        : NOTHING), [workflow, smart.rules, playlists, store.songs, detection, genreGuesses, canEdit]);
+        : NOTHING), [workflow, smart.rules, playlists, store.songs, detection, genreGuesses, canEdit, isMine]);
 
     const updateSmart = async (rule, playlist, newSongs) => {
         setUpdatingRuleId(rule.id);
@@ -623,20 +632,23 @@ function App() {
                     isForbidden={library.isForbidden}
                     isPartial={library.isPartial}
                     problems={problems}
+                    uncheckedCount={workflow === 'home' || workflow === 'insights' ? store.uncheckedIds.size : 0}
                     explainsUnreadable={workflow === 'home' || !isWholeLibrary}
                     onRefresh={refresh}
                     onRetry={() => store.forget(problems.map(problem => problem.id))}
+                    onCheckAgain={store.checkAgain}
                 />
                 {scan && status !== 'failed' && <ScanBar scan={scan} />}
 
                 {workflow === 'home' && (
                     <HomePage
                         tracks={everySong}
+                        isMine={isMine}
                         playlistCount={library.playlists.length}
                         arabicCount={counts.arabic}
                         isLoading={isViewLoading}
                         tasks={homeTasks}
-                        onOpenYear={year => openForEverything('songs', { added: year })}
+                        onOpenYear={year => openForEverything('insights', { added: year })}
                         onOpenArabic={() => openForEverything('arabic')}
                         recentChanges={{
                             changes: recentChanges,
@@ -711,6 +723,8 @@ function App() {
                             openWorkflow('top50');
                         }}
                         showsPlaylists={scopePlaylists.length > 1}
+                        isMine={countsAsMine}
+                        isOnlyOfOthers={isOnlyOfOthers}
                         onOpenPlaylist={id => changeScope(new Set([id]))}
                         filters={filters}
                         onChangeFilters={filterFromChart}

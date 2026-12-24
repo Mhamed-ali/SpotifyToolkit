@@ -2,9 +2,10 @@ import { useMemo } from 'react';
 import { Replace } from 'lucide-react';
 import { calculatePlaylistStats, calculateTopArtists, countByDecade } from '../services/analysis.utils';
 import {
-    PERIODS, busiestMonth, countArtists, countBefore, countByPlaylist, countOverTime, describePopularity,
+    PERIODS, busiestMonth, countArtists, countBefore, countByPlaylist, countOverTime, describeLongTime, describePopularity,
     explainUnknown, findPeriod, middleYear
 } from '../services/insights';
+import { NO_FILTERS } from '../services/trackViews';
 import BarList from './BarList';
 import Button from './Button';
 import ColumnChart from './ColumnChart';
@@ -35,6 +36,7 @@ function Facts({ tracks, allTracks, added }) {
     }), [tracks, allTracks, added]);
     const { stats, arabic, artists, before, year, busiest } = facts;
     const { avgPopularity } = stats;
+    const longTime = describeLongTime(stats.minutes);
 
     return (
         <dl className="facts">
@@ -47,8 +49,8 @@ function Facts({ tracks, allTracks, added }) {
             <Fact
                 label="Playing time"
                 value={stats.duration}
-                note="From the first to the last song"
-                help="How long it takes to play all these songs once."
+                note={longTime ? `That is ${longTime}` : 'From the first to the last song'}
+                help="How long it takes to play all these songs once, day and night. A month counts as 30 days."
             />
             <Fact
                 label="Artists"
@@ -90,10 +92,10 @@ function Facts({ tracks, allTracks, added }) {
     );
 }
 
+/** The songs that no longer play, of any period: which day they were added does not matter for fixing them. */
 function UnavailableRow({ search, isFiltering, isBusy, isReplacing, onToggleFilter, onReplaceAll }) {
     const { toFix, lockedIds, readyCount, progress } = search;
     const count = toFix.length;
-    if (count === 0) return null;
     const lockedCount = toFix.filter(({ track }) => lockedIds.has(track.id)).length;
     let text = 'Taken off Spotify, blocked in your country, or local files.';
     if (progress) text = `Searching ${progress.done} of ${progress.total}, ${readyCount} found so far.`;
@@ -145,20 +147,21 @@ function GenreNotes({ buckets, failedIds, isLoading, onRetry }) {
 }
 
 /**
- * The dashboard. `tracks` are the songs of the chosen period and `allTracks` those of any time. `top` is
+ * The dashboard. `isMine(copy)` says which copies of songs the user added, and `isOnlyOfOthers` that the
+ * chosen playlists all belong to other people. `tracks` are the songs of the chosen period and `allTracks` those of any time. `top` is
  * what the user played most, from useTopTracks, and `genres` is `{ buckets, failedIds, isLoading, onRetry }`.
  */
 function InsightsPanel({
-    tracks, allTracks, genres, filters, onChangeFilters, top, onOpenTop, showsPlaylists, onOpenPlaylist,
+    tracks, allTracks, genres, filters, onChangeFilters, top, onOpenTop, showsPlaylists, isMine, isOnlyOfOthers, onOpenPlaylist,
     replacementSearch, isBusy, isReplacing, onReplaceAll
 }) {
     const { includeCollabs, added } = filters;
     const period = findPeriod(added);
     const { unit, columns } = useMemo(() => countOverTime(tracks, added), [tracks, added]);
     const playlists = useMemo(
-        () => (showsPlaylists ? countByPlaylist(allTracks, added) : []).slice(0, MAX_BARS)
+        () => (showsPlaylists ? countByPlaylist(allTracks, added, isMine) : []).slice(0, MAX_BARS)
             .map(({ id, name, count }) => ({ value: id, label: name, count })),
-        [showsPlaylists, allTracks, added]
+        [showsPlaylists, allTracks, added, isMine]
     );
     const artists = useMemo(
         () => calculateTopArtists(tracks, includeCollabs).slice(0, MAX_BARS)
@@ -173,7 +176,7 @@ function InsightsPanel({
     const genreBars = genres.buckets.filter(({ count }) => count > 0).map(({ id, name, count }) => ({ value: id, label: name, count }));
 
     const toggleUnavailable = () => {
-        onChangeFilters({ onlyUnavailable: !filters.onlyUnavailable });
+        onChangeFilters(filters.onlyUnavailable ? { onlyUnavailable: false } : { ...NO_FILTERS, onlyUnavailable: true });
         if (!filters.onlyUnavailable && !replacementSearch.progress) replacementSearch.search();
     };
 
@@ -181,9 +184,19 @@ function InsightsPanel({
         <>
             <div className="period">
                 <SegmentedControl label="Period" options={PERIOD_OPTIONS} value={added} onChange={value => onChangeFilters({ added: value })} />
-                <p className="note">{period.text}</p>
+                <p className="note">{isOnlyOfOthers ? period.text.replace('you added', 'that were added') : period.text}</p>
             </div>
             <Facts tracks={tracks} allTracks={allTracks} added={added} />
+            {replacementSearch.toFix.length > 0 && (
+                <UnavailableRow
+                    search={replacementSearch}
+                    isFiltering={filters.onlyUnavailable}
+                    isBusy={isBusy}
+                    isReplacing={isReplacing}
+                    onToggleFilter={toggleUnavailable}
+                    onReplaceAll={onReplaceAll}
+                />
+            )}
             <div className="charts two">
                 <ColumnChart
                     title={COLUMN_TITLES[unit]}
@@ -193,14 +206,6 @@ function InsightsPanel({
                 {playlists.length > 0 && <BarList title="Playlists you added to" bars={playlists} active={null} onSelect={onOpenPlaylist} />}
             </div>
             <MostPlayed top={top} period={period} onOpenAll={() => onOpenTop(period.topRange)} />
-            <UnavailableRow
-                search={replacementSearch}
-                isFiltering={filters.onlyUnavailable}
-                isBusy={isBusy}
-                isReplacing={isReplacing}
-                onToggleFilter={toggleUnavailable}
-                onReplaceAll={onReplaceAll}
-            />
             <p className="note">Choose a genre, artist or decade to see only those songs, then save them to a playlist.</p>
             <div className="charts">
                 <BarList title="Genres" bars={genreBars} active={filters.genreId} onSelect={genreId => onChangeFilters({ genreId })}>

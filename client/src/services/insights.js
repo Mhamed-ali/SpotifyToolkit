@@ -6,7 +6,7 @@ import { addedDuring, countByYearAdded } from './trackViews.js';
  * about 4 weeks, 6 months and a year.
  */
 export const PERIODS = [
-    { id: 'any', label: 'All time', text: 'Every song you have, whenever you added it.', topRange: 'long_term' },
+    { id: 'any', label: 'All time', text: 'Every song in your library, also from playlists you follow.', topRange: 'long_term' },
     { id: '365d', label: 'Last year', text: 'Songs you added in the last 12 months.', topRange: 'long_term' },
     { id: '180d', label: '6 months', text: 'Songs you added in the last 6 months.', topRange: 'medium_term' },
     { id: '90d', label: '3 months', text: 'Songs you added in the last 3 months.', topRange: 'medium_term' },
@@ -112,13 +112,31 @@ export const busiestMonth = (tracks) => {
     return { name: new Date(Number(best.id)).toLocaleDateString([], { month: 'short', year: 'numeric' }), count: best.count };
 };
 
-/** The playlists that the songs were added to in the period, most songs first, as `{ id, name, count }`. */
-export const countByPlaylist = (tracks, added, now = Date.now()) => {
+/**
+ * The playlists that the user added songs to in the period, most songs first, as `{ id, name, count }`.
+ * `isMine(copy)` says which copies the user added.
+ */
+export const countByPlaylist = (tracks, added, isMine, now = Date.now()) => {
     const counts = new Map();
-    addedDuring(tracks.flatMap(item => item._instances ?? [item]), added, now).forEach(({ sourcePlaylist: { id, name } }) => {
+    addedDuring(tracks.flatMap(item => item._instances ?? [item]).filter(isMine), added, now).forEach(({ sourcePlaylist: { id, name } }) => {
         counts.set(id, { id, name, count: (counts.get(id)?.count ?? 0) + 1 });
     });
     return [...counts.values()].sort((a, b) => b.count - a.count);
+};
+
+const LONG_UNITS = [['year', 365 * 24 * 60], ['month', 30 * 24 * 60], ['day', 24 * 60]];
+
+/** A playing time of a day or more in years, months (of 30 days), days and hours. Null when it is shorter. */
+export const describeLongTime = (minutes) => {
+    let left = minutes;
+    const parts = LONG_UNITS.map(([unit, size]) => {
+        const count = Math.floor(left / size);
+        left %= size;
+        return count > 0 && `${count} ${unit}${count === 1 ? '' : 's'}`;
+    }).filter(Boolean);
+    if (parts.length === 0) return null;
+    const hours = Math.floor(left / 60);
+    return [...parts, hours > 0 && `${hours} hr`].filter(Boolean).join(', ');
 };
 
 /** Spotify's popularity number, from 0 to 100, in words. */

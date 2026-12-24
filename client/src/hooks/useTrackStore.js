@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isLikedSongs } from '../models/Playlist';
 import { needsPlayabilityCheck } from '../services/analysis.utils';
-import { forgetEverything, forgetSongs, readSongs, writeSongs } from '../services/songCache';
+import { forgetEverything, forgetSongs, readPlayability, readSongs, writePlayability, writeSongs } from '../services/songCache';
 import { extractReleaseYear } from '../utils/formatters';
 import { createClientLogger } from '../utils/logger';
 
@@ -46,12 +46,15 @@ const rememberSongs = (playlist, { items, total, missing, isKnown }) => {
  *   `kind` is 'no-access' (Spotify does not let this app read it), 'failed' or 'partial'
  * - `totals`: playlist id -> how many entries it has on Spotify, once that is known from loading it
  * - `progress`: playlist id -> `{ loaded, total }` while it is loading
+ * - `uncheckedIds`: songs that may not play, for which Spotify could not be asked. They look like normal
+ *   songs until `checkAgain` gets an answer
  */
 export const useTrackStore = (provider) => {
     const [songs, setSongs] = useState({});
     const [problems, setProblems] = useState({});
     const [totals, setTotals] = useState({});
     const [progress, setProgress] = useState({});
+    const [uncheckedIds, setUncheckedIds] = useState(() => new Set());
     // The same songs, for work that started before the latest change
     const songsRef = useRef(songs);
     const loadsRef = useRef(new Map());
@@ -75,15 +78,30 @@ export const useTrackStore = (provider) => {
 
     const checkPlayability = useCallback(async (items) => {
         const known = playabilityRef.current;
-        const ids = items
+        const ids = [...new Set(items
             .map(item => item?.track)
             .filter(track => needsPlayabilityCheck(track) && !known.has(track.id))
-            .map(track => track.id);
+            .map(track => track.id))];
         if (ids.length === 0) return;
-        // Songs without an answer are shown as normal songs
-        const answers = await provider.fetchPlayability([...new Set(ids)]);
+        const answers = await provider.fetchPlayability(ids);
         answers.forEach((isPlayable, id) => known.set(id, isPlayable));
+        const failed = ids.filter(id => !answers.has(id));
+        // What Spotify said on an earlier visit is better than nothing
+        const earlier = await readPlayability();
+        failed.filter(id => earlier.has(id)).forEach(id => known.set(id, earlier.get(id)));
+        if (answers.size > 0) writePlayability(new Map([...earlier, ...answers]));
+        setUncheckedIds(prev => new Set([...[...prev].filter(id => !known.has(id)), ...failed.filter(id => !known.has(id))]));
     }, [provider]);
+
+    /** Asks Spotify again about the songs in `uncheckedIds`. */
+    const checkAgain = useCallback(async () => {
+        await checkPlayability(Object.values(songsRef.current).flat());
+        const known = playabilityRef.current;
+        const withAnswer = (item) => (needsPlayabilityCheck(item.track) && known.has(item.track.id)
+            ? { ...item, track: { ...item.track, is_playable: known.get(item.track.id) } }
+            : item);
+        change(Object.fromEntries(Object.entries(songsRef.current).map(([id, list]) => [id, list.map(withAnswer)])));
+    }, [checkPlayability, change]);
 
     /** Loads a playlist unless it is loaded or loading. Failures are kept in `problems`. */
     const load = useCallback((playlist) => {
@@ -137,6 +155,7 @@ export const useTrackStore = (provider) => {
         setProblems({});
         setTotals({});
         setProgress({});
+        setUncheckedIds(new Set());
         change({});
     }, [change]);
 
@@ -156,7 +175,7 @@ export const useTrackStore = (provider) => {
     const getSongs = useCallback((id) => songsRef.current[id] || [], []);
 
     return useMemo(
-        () => ({ songs, problems, totals, progress, load, forget, clear, setContents, getSongs }),
-        [songs, problems, totals, progress, load, forget, clear, setContents, getSongs]
+        () => ({ songs, problems, totals, progress, uncheckedIds, checkAgain, load, forget, clear, setContents, getSongs }),
+        [songs, problems, totals, progress, uncheckedIds, checkAgain, load, forget, clear, setContents, getSongs]
     );
 };

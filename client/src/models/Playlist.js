@@ -11,6 +11,10 @@ export const createLikedSongs = (total = 0) => ({
     tracks: { total }
 });
 
+/** Whether the user put a song there. In a playlist with several editors, Spotify says who added what. */
+export const isAddedBy = ({ sourcePlaylist, added_by: addedBy }, userId) =>
+    canEditPlaylist(sourcePlaylist, userId) && (!addedBy?.id || addedBy.id === userId);
+
 export const canEditPlaylist = (playlist, userId) => {
     if (!playlist) return false;
     if (isLikedSongs(playlist) || playlist.collaborative) return true;

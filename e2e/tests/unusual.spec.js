@@ -310,9 +310,12 @@ test.describe('Less used buttons', () => {
         await app.start(library());
         await app.go('Insights');
         const chart = (name, bar) => page.getByRole('region', { name }).getByRole('button', { name: bar });
+        await chart('Decades', '1990s').click();
+        // Shows all unavailable songs, whatever was chosen before
+        await app.button('Show and find replacements').click();
+        await expect(app.titles).toHaveText(['Clocks']);
         await chart('Genres', 'Rock').click();
         await chart('Decades', '2000s').click();
-        await app.button('Show and find replacements').click();
         await expect(app.titles).toHaveText(['Clocks']);
         await page.locator('.chip', { hasText: 'Unavailable only' }).click();
         await expect(app.count).toHaveText('2');

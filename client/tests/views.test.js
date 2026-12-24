@@ -82,8 +82,8 @@ test('Insights: top artists, decades and totals', () => {
     assert.equal(calculateTopArtists(tracks, true).length, 2);
     assert.deepEqual(countByDecade(tracks), [{ decade: 2020, count: 1 }, { decade: 1990, count: 1 }]);
     // The song without a popularity does not pull the average down
-    assert.deepEqual(calculatePlaylistStats(tracks), { duration: '1 hr 2 min', explicitPercent: 33, avgPopularity: 80 });
-    assert.deepEqual(calculatePlaylistStats([]), { duration: '0 min', explicitPercent: 0, avgPopularity: null });
+    assert.deepEqual(calculatePlaylistStats(tracks), { minutes: 62, duration: '1 hr 2 min', explicitPercent: 33, avgPopularity: 80 });
+    assert.deepEqual(calculatePlaylistStats([]), { minutes: 0, duration: '0 min', explicitPercent: 0, avgPopularity: null });
 });
 
 test('Insights: genres split every song into one group, with unknown genres apart', () => {
