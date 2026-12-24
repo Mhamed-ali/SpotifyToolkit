@@ -1,35 +1,18 @@
-import { utils, writeFile } from 'xlsx';
-
 /**
- * Builder / Service Pattern for Excel (.xlsx) Export (Single Responsibility & DRY).
- * Centralizes field definitions, formula injection (=HYPERLINK), and workbook writing.
+ * Exports songs to an Excel file. The Excel library is large, so it is only downloaded when it is needed.
  */
 
+const nameList = (artists) => artists?.map(a => a.name).join(', ') || '';
+const playlistNames = (item) => item.sourcePlaylists?.join(', ') || item.sourcePlaylist?.name || '';
+
 export const EXPORT_FIELDS = [
-    {
-        key: 'track_name',
-        label: 'Track Name',
-        accessor: (t) => {
-            const url = t.external_urls?.spotify || '';
-            const name = (t.name || '').replace(/"/g, '""');
-            return url ? `=HYPERLINK("${url}","${name}")` : name;
-        }
-    },
-    {
-        key: 'available_in_playlists',
-        label: 'Available in Playlists',
-        accessor: (t, item, contextPlaylist) => {
-            if (item.sourcePlaylists && item.sourcePlaylists.length > 0) {
-                return item.sourcePlaylists.join(', ');
-            }
-            return item.sourcePlaylist ? item.sourcePlaylist.name : (contextPlaylist?.name || '');
-        }
-    },
-    { key: 'artist_names', label: 'Artist Names', accessor: t => t.artists?.map(a => a.name).join(', ') || '' },
+    { key: 'track_name', label: 'Track Name', accessor: t => t.name || '', link: t => t.external_urls?.spotify },
+    { key: 'available_in_playlists', label: 'Available in Playlists', accessor: (t, item) => playlistNames(item) },
+    { key: 'artist_names', label: 'Artist Names', accessor: t => nameList(t.artists) },
     { key: 'album_name', label: 'Album Name', accessor: t => t.album?.name || '' },
     { key: 'track_popularity', label: 'Popularity', accessor: t => t.popularity ?? '' },
     { key: 'track_duration_ms', label: 'Duration (ms)', accessor: t => t.duration_ms ?? '' },
-    { key: 'track_explicit', label: 'Explicit', accessor: t => t.explicit ? 'Yes' : 'No' },
+    { key: 'track_explicit', label: 'Explicit', accessor: t => (t.explicit ? 'Yes' : 'No') },
     { key: 'track_number', label: 'Track Number', accessor: t => t.track_number ?? '' },
     { key: 'disc_number', label: 'Disc Number', accessor: t => t.disc_number ?? '' },
     { key: 'album_release_date', label: 'Release Date', accessor: t => t.album?.release_date || '' },
@@ -38,102 +21,55 @@ export const EXPORT_FIELDS = [
     { key: 'album_id', label: 'Album ID', accessor: t => t.album?.id || '' },
     { key: 'track_id', label: 'Track ID', accessor: t => t.id || '' },
     { key: 'track_isrc', label: 'ISRC', accessor: t => t.external_ids?.isrc || '' },
-    { key: 'danceability', label: 'Danceability', accessor: t => t.audio_features?.danceability || '' },
-    { key: 'added_at', label: 'Added At', accessor: (t, item) => item.added_at ? new Date(item.added_at).toISOString() : '' },
+    { key: 'added_at', label: 'Added At', accessor: (t, item) => (item.added_at ? new Date(item.added_at).toISOString() : '') },
     { key: 'spotify_url', label: 'Track URL', accessor: t => t.external_urls?.spotify || '' },
     { key: 'uri', label: 'URI', accessor: t => t.uri || '' }
 ];
 
-export class ExcelExporter {
-    constructor(tracks = []) {
-        this.tracks = tracks;
-        this.selectedFieldKeys = EXPORT_FIELDS.map(f => f.key);
-        this.contextPlaylist = null;
-        this.sheetName = 'Tracks';
-        this.enableFormulas = true;
-        this.customRowMapper = null;
-    }
+export const ALL_FIELD_KEYS = EXPORT_FIELDS.map(field => field.key);
 
-    withFields(fieldKeys = []) {
-        this.selectedFieldKeys = fieldKeys;
-        return this;
-    }
+/** The columns that were saved, without any that no longer exist. All of them by default. */
+export const restoreExportFields = (saved) => {
+    const valid = Array.isArray(saved) ? ALL_FIELD_KEYS.filter(key => saved.includes(key)) : [];
+    return valid.length > 0 ? valid : ALL_FIELD_KEYS;
+};
 
-    withContextPlaylist(playlist) {
-        this.contextPlaylist = playlist;
-        return this;
-    }
+const QUICK_FIELDS = [
+    EXPORT_FIELDS[0],
+    { label: 'Artist', accessor: t => nameList(t.artists) },
+    { label: 'Album', accessor: t => t.album?.name || '' },
+    { label: 'Duration (m)', accessor: t => (t.duration_ms ? (t.duration_ms / 60000).toFixed(2) : '') },
+    { label: 'Release Date', accessor: t => t.album?.release_date || '' },
+    { label: 'Playlist Source', accessor: (t, item) => playlistNames(item) },
+    { label: 'URI', accessor: t => t.uri || '' },
+    { label: 'Match Reason', accessor: (t, item) => item._arabicReason || '' }
+];
 
-    withSheetName(sheetName) {
-        this.sheetName = sheetName;
-        return this;
-    }
-
-    withCustomRowMapper(mapperFn) {
-        this.customRowMapper = mapperFn;
-        return this;
-    }
-
-    buildRows() {
-        if (this.customRowMapper) {
-            return this.tracks.map(this.customRowMapper);
-        }
-
-        return this.tracks.map(item => {
-            const t = item.track || item;
-            const row = {};
-
-            this.selectedFieldKeys.forEach(key => {
-                const fieldConfig = EXPORT_FIELDS.find(f => f.key === key);
-                if (fieldConfig) {
-                    row[fieldConfig.label] = fieldConfig.accessor(t, item, this.contextPlaylist);
-                }
-            });
-
-            return row;
+const buildSheet = ({ utils }, tracks, fields) => {
+    const rows = tracks.map(item => fields.map(field => field.accessor(item.track, item)));
+    const sheet = utils.aoa_to_sheet([fields.map(field => field.label), ...rows]);
+    // Links are attached to the cells, so names are never read as formulas, even if they start with "="
+    fields.forEach((field, c) => {
+        if (!field.link) return;
+        tracks.forEach((item, r) => {
+            const url = field.link(item.track);
+            const cell = sheet[utils.encode_cell({ r: r + 1, c })];
+            if (url && cell) cell.l = { Target: url };
         });
-    }
+    });
+    return sheet;
+};
 
-    download(fileName = 'Playlist_Export.xlsx') {
-        if (!this.tracks || this.tracks.length === 0) return;
+const download = async (tracks, fields, fileName) => {
+    const xlsx = await import('xlsx');
+    const workbook = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(workbook, buildSheet(xlsx, tracks, fields), 'Tracks');
+    xlsx.writeFile(workbook, fileName);
+};
 
-        const data = this.buildRows();
-        const ws = utils.json_to_sheet(data);
+/** Downloads the given songs with the chosen columns, in the order of EXPORT_FIELDS. */
+export const exportTracks = (tracks, fieldKeys, fileName) =>
+    download(tracks, EXPORT_FIELDS.filter(field => fieldKeys.includes(field.key)), fileName);
 
-        if (this.enableFormulas && ws['!ref']) {
-            const range = utils.decode_range(ws['!ref']);
-            for (let R = range.s.r; R <= range.e.r; ++R) {
-                for (let C = range.s.c; C <= range.e.c; ++C) {
-                    const cellAddress = utils.encode_cell({ c: C, r: R });
-                    const cell = ws[cellAddress];
-                    if (cell && cell.v && typeof cell.v === 'string' && cell.v.startsWith('=')) {
-                        cell.f = cell.v.substring(1);
-                        cell.v = undefined;
-                    }
-                }
-            }
-        }
-
-        const wb = utils.book_new();
-        utils.book_append_sheet(wb, ws, this.sheetName);
-        writeFile(wb, fileName);
-    }
-
-    static exportQuickTrackList(tracks = [], fileName = 'Tracks_Export.xlsx') {
-        new ExcelExporter(tracks)
-            .withCustomRowMapper(item => {
-                const t = item.track || item;
-                return {
-                    'Track Name': t.name || '',
-                    'Artist': t.artists?.map(a => a.name).join(', ') || 'Unknown',
-                    'Album': t.album?.name || 'Unknown',
-                    'Duration (m)': t.duration_ms ? (t.duration_ms / 60000).toFixed(2) : '',
-                    'Release Date': t.album?.release_date || '',
-                    'Playlist Source': item.sourcePlaylist?.name || '',
-                    'URI': t.uri || '',
-                    'Match Reason': item.matchReasons?.join(', ') || ''
-                };
-            })
-            .download(fileName);
-    }
-}
+/** Downloads the main columns, and why each song counts as Arabic. */
+export const exportQuickList = (tracks, fileName) => download(tracks, QUICK_FIELDS, fileName);

@@ -1,0 +1,164 @@
+import AxeBuilder from '@axe-core/playwright';
+import { test as base, expect } from '@playwright/test';
+
+const CORS = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': '*',
+    'access-control-allow-methods': '*'
+};
+
+/** The app in a browser tab, by the names a person sees. Every request to Spotify goes to `spotify`. */
+class App {
+    constructor(page, isPhone) {
+        this.page = page;
+        this.isPhone = isPhone;
+        this.errors = [];
+        page.on('pageerror', error => this.errors.push(String(error)));
+    }
+
+    /** Opens the app with a FakeSpotify. `storage` fills the browser's storage first. */
+    async open(spotify, { path = '/', storage = {} } = {}) {
+        this.spotify = spotify;
+        const { page } = this;
+        await page.route('**/api/auth/session', route => (spotify.isLoggedIn
+            ? route.fulfill({ json: { access_token: `token-${++spotify.token}`, expires_in: 3600 } })
+            : route.fulfill({ status: 401, json: {} })));
+        await page.route('**/api/auth/logout', route => {
+            spotify.isLoggedIn = false;
+            return route.fulfill({ status: 204 });
+        });
+        await page.route('**/health', route => route.fulfill({ json: { message: 'ok' } }));
+        await page.route('**/login', route => route.fulfill({ contentType: 'text/html', body: 'Spotify login page' }));
+        await page.route('https://open.spotify.com/**', route => route.fulfill({ contentType: 'text/html', body: 'player' }));
+        await page.route('https://api.spotify.com/**', async route => {
+            const request = route.request();
+            if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: CORS });
+            spotify.lastToken = request.headers().authorization;
+            const [status, json] = await spotify.answer(request.method(), new URL(request.url()), request.postDataJSON());
+            return route.fulfill({ status, json, headers: CORS });
+        });
+        await page.addInitScript(entries => {
+            if (sessionStorage.getItem('filled')) return;
+            sessionStorage.setItem('filled', 'yes');
+            Object.entries(entries).forEach(([key, value]) => localStorage.setItem(key, value));
+        }, storage);
+        await page.goto(path);
+    }
+
+    /** Opens the app and waits until all songs are loaded. */
+    async start(spotify, options) {
+        await this.open(spotify, options);
+        await this.settled();
+    }
+
+    async settled() {
+        await expect(this.heading).toBeVisible();
+        await expect(this.page.getByRole('progressbar', { name: 'Loading' })).toHaveCount(0);
+    }
+
+    get heading() {
+        return this.page.getByRole('heading', { level: 1 });
+    }
+
+    get titles() {
+        return this.page.getByTestId('title');
+    }
+
+    get count() {
+        return this.page.getByTestId('count');
+    }
+
+    get toast() {
+        return this.page.locator('.toast');
+    }
+
+    get dialog() {
+        return this.page.getByRole('dialog');
+    }
+
+    get selectionBar() {
+        return this.page.getByRole('toolbar', { name: 'Selected songs' });
+    }
+
+    button(name, options) {
+        return this.page.getByRole('button', { name, ...options });
+    }
+
+    async openMenu() {
+        if (this.isPhone) await this.button('Menu', { exact: true }).click();
+    }
+
+    /** Opens a tool by its name in the menu. */
+    async go(tool) {
+        await this.openMenu();
+        await this.page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('button', { name: tool }).click();
+        await this.settled();
+    }
+
+    playlistRow(name) {
+        return this.page.getByRole('region', { name: 'Playlists' }).getByRole('button', { name });
+    }
+
+    async choosePlaylist(name) {
+        await this.openMenu();
+        await this.playlistRow(name).click();
+        await this.settled();
+    }
+
+    async openSettings() {
+        await this.openMenu();
+        await this.page.getByRole('button', { name: /Settings$/ }).click();
+    }
+
+    row(title) {
+        return this.page.getByRole('listitem').filter({ has: this.page.getByTestId('title').getByText(title, { exact: true }) });
+    }
+
+    async tick(...titles) {
+        for (const title of titles) await this.page.getByRole('checkbox', { name: `Select ${title}`, exact: true }).click();
+    }
+
+    /** Does something with the ticked songs, such as 'Move'. */
+    async withSelection(action) {
+        await this.selectionBar.getByRole('button', { name: action, exact: true }).click();
+    }
+
+    /** Ticks the songs and removes them, through the confirmation. */
+    async remove(...titles) {
+        await this.tick(...titles);
+        await this.withSelection('Remove');
+        await this.dialog.getByRole('button', { name: /^Remove \d/ }).click();
+    }
+
+    /** Chooses `text` in the drop-down list called `label`. */
+    async choose(label, text) {
+        await this.page.getByRole('combobox', { name: label }).selectOption({ label: text });
+    }
+
+    /** Checks what can go wrong with the looks of any screen: things that stick out, contrast, missing names. */
+    async expectGoodLayout(screen) {
+        const { scrollWidth, clientWidth } = await this.page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            clientWidth: document.documentElement.clientWidth
+        }));
+        expect(scrollWidth, `${screen} is wider than the window`).toBeLessThanOrEqual(clientWidth);
+        const { violations } = await new AxeBuilder({ page: this.page }).exclude('iframe').analyze();
+        const problems = violations.flatMap(({ id, nodes }) => nodes.map(node => `${id}: ${node.html.slice(0, 160)}`));
+        expect(problems, `problems on ${screen}`).toEqual([]);
+    }
+
+    async undo() {
+        await this.toast.getByRole('button', { name: 'Undo' }).click();
+        await expect(this.toast).toContainText('Undone');
+    }
+}
+
+export const test = base.extend({
+    app: async ({ page, isMobile }, use) => {
+        const app = new App(page, Boolean(isMobile));
+        await use(app);
+        expect(app.errors, 'errors in the page').toEqual([]);
+    }
+});
+
+export { expect };

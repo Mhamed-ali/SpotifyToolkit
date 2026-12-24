@@ -1,0 +1,13 @@
+{
+  "name": "spotify-toolkit-screen-tests",
+  "private": true,
+  "type": "module",
+  "description": "Opens the app in a real browser against a fake Spotify and uses every screen",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0"
+  }
+}

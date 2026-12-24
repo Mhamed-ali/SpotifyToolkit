@@ -1,0 +1,319 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_OPTIONS, restoreOptions } from '../src/config/options.js';
+import { PLAYLIST_IDS, canEditPlaylist, createLikedSongs, isLikedSongs } from '../src/models/Playlist.js';
+import { getMusicProvider } from '../src/providers/ProviderFactory.js';
+import {
+    calculatePlaylistStats,
+    calculateTopArtists,
+    comparePlaylistTracks,
+    countByDecade,
+    genreNameOf,
+    splitByGenre
+} from '../src/services/analysis.utils.js';
+import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
+import { planRemoval, planReplacements } from '../src/services/changePlans.js';
+import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
+import { describeScan } from '../src/services/scanStatus.js';
+import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, markArabic, mergeCopies } from '../src/services/trackViews.js';
+import { extractReleaseYear, formatDuration } from '../src/utils/formatters.js';
+import { normalizeRecordingTitle, normalizeTitle, remasterOf } from '../src/utils/textMatch.js';
+import { loaded, song } from './helpers.js';
+
+const idsOf = (items) => items.map(item => item.track.id);
+
+test('Formatters', () => {
+    assert.equal(formatDuration(215000), '3:35');
+    assert.equal(formatDuration(65000), '1:05');
+    assert.equal(formatDuration(0), '0:00');
+    assert.equal(formatDuration(-10), '0:00');
+    assert.equal(extractReleaseYear('2022-09-20'), '2022');
+    assert.equal(extractReleaseYear(null), '');
+});
+
+test('Playlists: Liked Songs, own and shared playlists can be edited', () => {
+    const liked = createLikedSongs(42);
+    assert.equal(liked.id, PLAYLIST_IDS.LIKED_SONGS);
+    assert.equal(liked.tracks.total, 42);
+    assert.equal(isLikedSongs(liked), true);
+    assert.equal(canEditPlaylist(liked, 'me'), true);
+    assert.equal(canEditPlaylist({ id: 'p', owner: { id: 'me' } }, 'me'), true);
+    assert.equal(canEditPlaylist({ id: 'p', owner: { id: 'x' } }, 'me'), false);
+    assert.equal(canEditPlaylist({ id: 'p', owner: { id: 'x' }, collaborative: true }, 'me'), true);
+    assert.equal(canEditPlaylist({ id: 'p' }, undefined), false);
+    assert.equal(canEditPlaylist(undefined, 'me'), false);
+});
+
+test('Playlist links: every form that Spotify gives is understood, and nothing else', () => {
+    const { extractPlaylistIdFromInput: parse } = getMusicProvider();
+    const id = '37i9dQZF1DXcBWIGoYBM5M';
+    [
+        `https://open.spotify.com/playlist/${id}?si=123`,
+        `open.spotify.com/playlist/${id}`,
+        `https://open.spotify.com/intl-de/playlist/${id}`,
+        `https://open.spotify.com/embed/playlist/${id}?utm_source=generator`,
+        `https://open.spotify.com/user/someone/playlist/${id}`,
+        `spotify:playlist:${id}`,
+        `  ${id} `
+    ].forEach(text => assert.equal(parse(text), id, text));
+    [
+        '', null, 'hello', `https://open.spotify.com/track/${id}`, `https://open.spotify.com/album/${id}`,
+        `https://open.spotify.com/playlist/${id}extra`, `spotify:track:${id}`, '../me/tracks'
+    ].forEach(text => assert.equal(parse(text), null, String(text)));
+});
+
+test('Options: damaged or outdated saved options fall back to the defaults', () => {
+    assert.deepEqual(restoreOptions(null), DEFAULT_OPTIONS);
+    assert.deepEqual(restoreOptions({ keepStrategy: 'newest', strictArabic: true }), {
+        ...DEFAULT_OPTIONS, keepStrategy: 'newest', strictArabic: true
+    });
+    assert.deepEqual(restoreOptions({ keepStrategy: 'gone', durationTolerance: 'x', scope: 5, extra: 1 }), DEFAULT_OPTIONS);
+});
+
+test('Insights: top artists, decades and totals', () => {
+    const tracks = [
+        song('1', { name: 'Old', duration_ms: 180000, popularity: 70, artists: [{ name: 'Amr' }, { name: 'Guest' }], album: { release_date: '1996-06-01' } }),
+        song('2', { name: 'New', duration_ms: 3540000, popularity: 90, explicit: true, artists: [{ name: 'Amr' }], album: { release_date: '2024' } }),
+        song('3', { duration_ms: 0, artists: [], album: {} })
+    ].map(track => ({ track }));
+    assert.deepEqual(calculateTopArtists([]), []);
+    assert.deepEqual(calculateTopArtists(tracks), [{ name: 'Amr', count: 2 }]);
+    assert.equal(calculateTopArtists(tracks, true).length, 2);
+    assert.deepEqual(countByDecade(tracks), [{ decade: 2020, count: 1 }, { decade: 1990, count: 1 }]);
+    // The song without a popularity does not pull the average down
+    assert.deepEqual(calculatePlaylistStats(tracks), { duration: '1 hr 2 min', explicitPercent: 33, avgPopularity: 80 });
+    assert.deepEqual(calculatePlaylistStats([]), { duration: '0 min', explicitPercent: 0, avgPopularity: null });
+});
+
+test('Insights: genres split every song into one group, with unknown genres apart', () => {
+    const genreMap = new Map([['r', ['hip hop', 'trap']], ['o', ['indie rock']]]);
+    const by = (id) => ({ track: song(id, { artists: [{ id }] }) });
+    const buckets = splitByGenre([{ ...by('r'), _isArabic: true }, by('r'), by('o'), by('nobody')], genreMap);
+    const counts = Object.fromEntries(buckets.map(b => [b.id, b.count]));
+    assert.deepEqual(counts, {
+        'gen-arabic': 1, 'gen-hiphop': 1, 'gen-pop': 0, 'gen-rock': 1, 'gen-electronic': 0, 'gen-chill': 0, 'gen-unknown': 1
+    });
+    assert.ok(buckets.every(b => b.pct === b.count * 25));
+});
+
+test('Insights: a genre has the same name in a chart and in a rule', () => {
+    const buckets = splitByGenre([], new Map());
+    assert.ok(buckets.length >= 7);
+    buckets.forEach(({ id, name }) => assert.equal(genreNameOf(id), name));
+    assert.equal(genreNameOf(null), null);
+    assert.equal(genreNameOf('gen-gone'), null);
+});
+
+test('Compare: missing, shared and merged songs', () => {
+    const [a, b] = [[song('1'), song('2')], [song('2'), song('3')]].map(list => list.map(track => ({ track })));
+    assert.deepEqual(idsOf(comparePlaylistTracks(a, b, 'diff')), ['1']);
+    assert.deepEqual(idsOf(comparePlaylistTracks(a, b, 'shared')), ['2']);
+    assert.deepEqual(idsOf(comparePlaylistTracks(a, b, 'union')), ['1', '2', '3']);
+});
+
+test('Views: one row per song, with every playlist it is in', () => {
+    const tracks = [...loaded('p', [song('a'), song('b')]), ...loaded('q', [song('a'), song('a')])];
+    const rows = mergeCopies(tracks);
+    assert.deepEqual(idsOf(rows), ['a', 'b']);
+    assert.deepEqual(rows[0].sourcePlaylists, ['p', 'q']);
+    assert.equal(rows[0]._instances.length, 3);
+});
+
+test('Views: what the user said about a song wins over the detection', () => {
+    const tracks = loaded('p', [song('a', { name: 'Habibi' }), song('b', { name: 'Yellow' })]);
+    let corrections = correct(NO_CORRECTIONS, [tracks[0].track], false);
+    corrections = correct(corrections, [tracks[1].track], true);
+    const marked = markArabic(tracks, { strictMode: false, genreMap: new Map(), corrections });
+    assert.deepEqual(marked.map(t => [t._isArabic, t._arabicReason]), [
+        [false, 'Marked not Arabic by you'],
+        [true, 'Marked Arabic by you']
+    ]);
+    const show = (arabicView) => idsOf(filterTracks(marked, {
+        filters: { ...NO_FILTERS, arabicView }, genreTracks: null, isArabicView: true, sortBy: 'default'
+    }));
+    assert.deepEqual(show('arabic'), ['b']);
+    assert.deepEqual(show('other'), ['a']);
+});
+
+test('Views: filters combine, and sorting comes last', () => {
+    const tracks = loaded('Mix', [
+        song('1', { name: 'Zed', artists: [{ name: 'Main' }, { name: 'Guest' }] }),
+        song('2', { name: 'Alpha', artists: [{ name: 'Guest' }] }),
+        song('3', { name: 'Beta', artists: [{ name: 'Guest' }], is_playable: false })
+    ]).map((item, i) => ({ ...item, _releaseYear: 1999 + i }));
+    const show = (filters, genreTracks = null) => idsOf(filterTracks(tracks, {
+        filters: { ...NO_FILTERS, ...filters }, genreTracks, isArabicView: false, sortBy: 'title'
+    }));
+    assert.deepEqual(show({}), ['2', '3', '1']);
+    assert.deepEqual(show({ artist: 'Guest' }), ['2', '3']);
+    assert.deepEqual(show({ artist: 'Guest', includeCollabs: true }), ['2', '3', '1']);
+    assert.deepEqual(show({ decade: 2000 }), ['2', '3']);
+    assert.deepEqual(show({ decade: 2000, onlyUnavailable: true }), ['3']);
+    assert.deepEqual(show({ search: ' GUEST ' }, [tracks[0]]), ['1']);
+    assert.deepEqual(show({ search: 'mix' }), ['2', '3', '1']);
+});
+
+const addedOn = (item, date) => ({ ...item, _addedAtMs: date ? Date.parse(date) : 0 });
+
+test('Views: songs by when they were added, counted from the first copy', () => {
+    const [a, b, c, d] = loaded('p', [song('a'), song('b'), song('c'), song('d')]);
+    const [again] = loaded('q', [song('a')]);
+    const rows = mergeCopies([
+        addedOn(a, '2026-06-01'), addedOn(b, '2026-02-10'), addedOn(c, '2023-12-30'), addedOn(d, null),
+        addedOn(again, '2024-05-05')
+    ]);
+    const show = (added) => idsOf(filterTracks(rows, {
+        filters: { ...NO_FILTERS, added }, genreTracks: null, isArabicView: false, sortBy: 'default', now: Date.parse('2026-03-01')
+    }));
+    assert.deepEqual(show('any'), ['a', 'b', 'c', 'd']);
+    assert.deepEqual(show('30d'), ['b']);
+    assert.deepEqual(show('this-year'), ['b']);
+    assert.deepEqual(show('2024'), ['a']);
+    assert.deepEqual(countByYearAdded(rows), [
+        { year: 2023, count: 1 }, { year: 2024, count: 1 }, { year: 2025, count: 0 }, { year: 2026, count: 1 }
+    ]);
+    assert.deepEqual(countByYearAdded([]), []);
+});
+
+test('Views: unsorted songs are liked, and in none of the playlists the user owns', () => {
+    const tracks = [
+        ...loaded(PLAYLIST_IDS.LIKED_SONGS, [song('a'), song('b'), song('c')]),
+        ...loaded('mine', [song('a')]),
+        ...loaded('theirs', [song('b')])
+    ];
+    assert.deepEqual(idsOf(findUnsorted(tracks, playlist => playlist.id === 'mine')), ['b', 'c']);
+});
+
+test('Duplicates: within one playlist or across them, by id or by title, artist and length', () => {
+    const wegz = (id, duration, name = 'El Bakht') => song(id, { name, duration_ms: duration, artists: [{ name: 'Wegz' }] });
+    const tracks = [...loaded('p', [wegz('1', 215000)]), ...loaded('q', [wegz('2', 217000, 'el bakht')])];
+    const count = (options) => DuplicateDetector.clusterTracks(tracks, options).length;
+    assert.equal(count({ matchCriteria: 'fuzzy', durationTolerance: 2, scope: 'cross' }), 1);
+    assert.equal(count({ matchCriteria: 'fuzzy', durationTolerance: 1, scope: 'cross' }), 0);
+    assert.equal(count({ matchCriteria: 'fuzzy', durationTolerance: 2, scope: 'per' }), 0);
+    assert.equal(count({ matchCriteria: 'strict', scope: 'cross' }), 0);
+
+    const twoLengths = loaded('p', [wegz('a', 200000), wegz('b', 201000), wegz('c', 260000), wegz('d', 261000)]);
+    assert.equal(DuplicateDetector.clusterTracks(twoLengths, { scope: 'per' }).length, 2);
+    assert.deepEqual(DuplicateDetector.clusterTracks([]), []);
+});
+
+test('Duplicates: editions are the same song, live versions and remixes are not', () => {
+    const find = (...names) => DuplicateDetector.clusterTracks(
+        loaded('p', names.map((name, i) => song(`${i}`, { name, artists: [{ name: 'Artist' }] }))), { scope: 'per' }
+    ).length;
+    assert.equal(find('Yellow', 'Yellow - Remastered 2011'), 1);
+    assert.equal(find('Yellow', 'Yellow (feat. Someone)'), 1);
+    assert.equal(find('Yellow', 'Yellow (Live)'), 0);
+    assert.equal(find('Yellow', 'Yellow - Remix'), 0);
+    // Titles without any letters
+    assert.equal(find('+', '÷'), 0);
+    assert.equal(find('+', '+'), 1);
+    assert.equal(normalizeRecordingTitle('Hello (Live at Wembley)') === normalizeTitle('Hello'), false);
+});
+
+test('Duplicates: a playable copy is kept first, then the chosen one. Local files are left out', () => {
+    const copy = (id, addedAt, popularity, extra) => ({
+        _selectionKey: id,
+        _addedAtMs: addedAt,
+        sourcePlaylist: { id: 'p' },
+        track: song(id, { name: 'Roma', popularity, artists: [{ name: 'Cairokee' }], ...extra })
+    });
+    const copies = [
+        copy('dead', 1000, 99, { is_playable: false }),
+        copy('first', 2000, 50),
+        copy('popular', 3000, 85),
+        copy('last', 4000, 10),
+        copy('local', 500, 0, { is_local: true })
+    ];
+    const kept = (keepStrategy) => {
+        const { duplicateStatusMap, duplicateRemoveCount } = DuplicateDetector.resolveDuplicateClusters(copies, { keepStrategy });
+        assert.equal(duplicateRemoveCount, 3);
+        assert.equal(duplicateStatusMap.local, undefined);
+        return Object.keys(duplicateStatusMap).filter(key => duplicateStatusMap[key] === 'KEEP');
+    };
+    assert.deepEqual(kept('oldest'), ['first']);
+    assert.deepEqual(kept('newest'), ['last']);
+    assert.deepEqual(kept('popular'), ['popular']);
+});
+
+test('Duplicates: a remaster is a copy or another song, as the user chooses', () => {
+    const names = ['Yellow', 'Yellow - 2011 Remaster', 'Yellow (Remastered 2011)', 'Yellow - Remastered', 'Yellow (2021 Digital Remaster)', 'Yellow - Radio Edit'];
+    const find = (remastersMatch) => DuplicateDetector.clusterTracks(
+        loaded('p', names.map((name, i) => song(`${i}`, { name, artists: [{ name: 'Coldplay' }] }))), { scope: 'per', remastersMatch }
+    ).map(cluster => idsOf(cluster).sort().join());
+    assert.deepEqual(find(true), ['0,1,2,3,4,5']);
+    // The original and the radio edit are the same, and so are the two remasters of 2011
+    assert.deepEqual(find(false), ['0,5', '1,2']);
+    assert.deepEqual(['Remaster', 'The Remastered Heart', 'Yellow (Live)', 'Song (Remaster of Puppets) Live', null].map(remasterOf), ['', '', '', 'remaster', '']);
+});
+
+test('Duplicates: the original release is the earliest one that is not a remaster', () => {
+    const copy = (id, name, released, added, extra) => ({
+        _selectionKey: id,
+        _addedAtMs: added,
+        sourcePlaylist: { id: 'p' },
+        track: song(id, { name, artists: [{ name: 'Queen' }], album: { release_date: released }, ...extra })
+    });
+    const kept = (...copies) => {
+        const { duplicateStatusMap } = DuplicateDetector.resolveDuplicateClusters(copies, { keepStrategy: 'original' });
+        return Object.keys(duplicateStatusMap).filter(key => duplicateStatusMap[key] === 'KEEP').join();
+    };
+    const remaster = copy('remaster', 'Song - Remastered 2011', '1975-11-21', 1);
+    const hits = copy('hits', 'Song', '1981-10-26', 2);
+    const single = copy('single', 'Song', '1975', 3);
+    const undated = copy('undated', 'Song', undefined, 0);
+    assert.equal(kept(remaster, hits, undated, single), 'single');
+    assert.equal(kept(undated, remaster), 'undated');
+    assert.equal(kept(copy('later', 'Song', '1975', 9), single), 'single');
+    // A copy that plays still comes first
+    assert.equal(kept(hits, copy('dead', 'Song', '1975', 1, { is_playable: false })), 'hits');
+});
+
+test('Removing: the user chooses when a song is in several playlists, unless the copies were picked', () => {
+    const local = song('l', { is_local: true });
+    const rows = mergeCopies([...loaded('mine', [song('a'), local]), ...loaded('mine2', [song('a')]), ...loaded('theirs', [song('a')])]);
+    const canEdit = ({ id }) => id !== 'theirs';
+    const show = (plan) => plan.map(group => [group.playlist.id, group.isEditable, group.isChecked, group.copies.length]);
+
+    assert.deepEqual(show(planRemoval(rows, { canEdit, isPickedByCopy: false })), [
+        ['mine', true, false, 1], ['mine2', true, false, 1], ['theirs', false, false, 1]
+    ]);
+    assert.deepEqual(show(planRemoval(rows, { canEdit, isPickedByCopy: true })), [
+        ['mine', true, true, 1], ['mine2', true, true, 1], ['theirs', false, false, 1]
+    ]);
+    // Nothing to choose with one playlist, and nothing to do for local files
+    assert.deepEqual(show(planRemoval(loaded('mine', [song('a')]), { canEdit, isPickedByCopy: false })), [['mine', true, true, 1]]);
+    assert.deepEqual(planRemoval(loaded('mine', [local]), { canEdit, isPickedByCopy: false }), []);
+});
+
+test('Replacing: in a bulk replace only exact matches start ticked', () => {
+    const rows = mergeCopies([...loaded('mine', [song('d1'), song('d2'), song('ok')]), ...loaded('theirs', [song('d1')])]);
+    const replacements = { d1: { track: song('n1'), isExact: true }, d2: { track: song('n2'), isExact: false } };
+    const plan = (isBulk) => planReplacements(rows, { replacements, canEdit: ({ id }) => id === 'mine', isBulk })
+        .map(row => [row.dead.id, row.match.track.id, row.playlists.map(p => p.id).join(), row.isChecked]);
+    assert.deepEqual(plan(true), [['d1', 'n1', 'mine', true], ['d2', 'n2', 'mine', false]]);
+    assert.deepEqual(plan(false).map(row => row[3]), [true, true]);
+});
+
+test('Loading banner: the playlists, their songs, the genres, then nothing', () => {
+    const playlists = [{ id: 'a', name: 'A', count: 100 }, { id: 'b', name: 'B', count: 100 }];
+    const songs = { a: loaded('a', Array.from({ length: 100 }, (_, i) => song(`${i}`))) };
+    const list = describeScan({ isListLoading: true, playlists: [], songs: {}, progress: {}, genreProgress: null });
+    const first = describeScan({ playlists, songs: {}, progress: {}, genreProgress: null });
+    const second = describeScan({ playlists, songs, progress: { b: { loaded: 50, total: 100 } }, genreProgress: null });
+    assert.equal(list.title, 'Loading your playlists');
+    assert.ok(list.percent < first.percent);
+    assert.equal(first.title, 'Loading A');
+    assert.equal(first.detail, 'Playlist 1 of 2, 0 of 100 songs');
+    assert.equal(second.title, 'Loading B');
+    assert.equal(second.detail, 'Playlist 2 of 2, 50 of 100 songs');
+    assert.ok(second.percent > first.percent);
+
+    const all = { ...songs, b: [] };
+    const last = describeScan({ playlists, songs: all, progress: {}, genreProgress: { done: 5, total: 10 } });
+    assert.equal(last.title, 'Looking up genres');
+    assert.equal(last.detail, '5 of 10 artists');
+    assert.ok(last.percent > second.percent);
+    assert.equal(describeScan({ playlists, songs: all, progress: {}, genreProgress: null }), null);
+});

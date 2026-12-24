@@ -1,7 +1,6 @@
 const express = require('express');
 const http = require('http');
 const https = require('https');
-const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const selfsigned = require('selfsigned');
 const config = require('./config/config');
@@ -18,7 +17,14 @@ logger.info('Initializing server configuration', {
     spotifyConfigured: Boolean(config.CLIENT_ID)
 });
 
-app.use(cors());
+// The sign-in cookies are set on the callback's host and read back through the app's host.
+if (new URL(config.REDIRECT_URI).hostname !== new URL(config.FRONTEND_URI).hostname) {
+    logger.warn('REDIRECT_URI and FRONTEND_URI use different hostnames, so Spotify login will fail', {
+        redirectHost: new URL(config.REDIRECT_URI).hostname,
+        frontendHost: new URL(config.FRONTEND_URI).hostname
+    });
+}
+
 app.use(cookieParser());
 app.use(express.json());
 app.use(requestLoggerMiddleware);
@@ -28,7 +34,7 @@ app.use('/api/auth', authRoutes);
 
 const healthHandler = (req, res) => {
     res.json({
-        message: 'Spotify Toolkit 2.0 Auth Server is running',
+        message: 'Spotify Toolkit Auth Server is running',
         providers: {
             spotify: Boolean(config.CLIENT_ID)
         }

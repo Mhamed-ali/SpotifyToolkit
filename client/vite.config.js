@@ -19,10 +19,9 @@ export default defineConfig({
         https: true,
         proxy: {
             '/auth': createProxyConfig(),
+            '/api/auth': createProxyConfig(),
             '/login': createProxyConfig(),
             '/callback': createProxyConfig(),
-            '/refresh_token': createProxyConfig(),
-            '/anghami': createProxyConfig(),
             '/health': createProxyConfig((path) => path.replace(/^\/health/, ''))
         }
     }

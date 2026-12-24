@@ -53,11 +53,6 @@ FRONTEND_URI=https://toolify.ddns.net
 SPOTIFY_CLIENT_ID=${CLIENT_ID}
 SPOTIFY_CLIENT_SECRET=${CLIENT_SECRET}
 REDIRECT_URI=${REDIRECT_URI:-https://toolify.ddns.net/api/auth/callback}
-ANGHAMI_CLIENT_ID=
-ANGHAMI_CLIENT_SECRET=
-ANGHAMI_API_KEY=
-ANGHAMI_REDIRECT_URI=https://toolify.ddns.net/anghami/callback
-ANGHAMI_SDK_URL=https://sdk.anghami.com/v1
 EOF
 fi
 
@@ -80,7 +75,7 @@ server {
     index index.html;
 
     # Backend OAuth & API routes proxied to Express on port 8888
-    location ~ ^/(login|callback|refresh_token|health|anghami|api/auth)(/.*)?$ {
+    location ~ ^/(login|callback|refresh_token|health|api/auth)(/.*)?$ {
         proxy_pass http://127.0.0.1:8888;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

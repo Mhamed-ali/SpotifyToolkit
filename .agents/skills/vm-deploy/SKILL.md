@@ -1,7 +1,7 @@
 ---
 name: vm-deploy
 description: >-
-  Deploy and update the Spotify & Anghami Toolkit application on the Oracle Cloud
+  Deploy and update the Spotify Toolkit application on the Oracle Cloud
   Ubuntu VM (152.67.91.217 / https://toolify.ddns.net) using SSH, 2GB Swap protection,
   Nginx static asset serving (Option A), and PM2 process management. Use this skill
   whenever the user asks to deploy, update, check status, or promote branches on the VM.
@@ -9,7 +9,7 @@ description: >-
 
 # Oracle Cloud VM Deployment Skill (`vm-deploy`)
 
-This skill automates deploying and updating **Spotify & Anghami Toolkit** on the Oracle Cloud Ubuntu VM (`ubuntu@152.67.91.217`, domain `https://toolify.ddns.net`).
+This skill automates deploying and updating **Spotify Toolkit** on the Oracle Cloud Ubuntu VM (`ubuntu@152.67.91.217`, domain `https://toolify.ddns.net`).
 
 ---
 
@@ -21,7 +21,7 @@ This skill automates deploying and updating **Spotify & Anghami Toolkit** on the
 | **Domain & SSL** | `https://toolify.ddns.net` (No-IP DDNS `A` record $\rightarrow$ `152.67.91.217`, Let's Encrypt Certbot SSL) |
 | **SSH Key** | `C:\Users\moham\OneDrive\Desktop\spotifytoolkit2\ssh-key-2026-06-05.key` |
 | **VM Repo Path** | `/home/ubuntu/spotifytoolkit` (`https://github.com/Mhamed-ali/SpotifyToolkit.git`) |
-| **Web Server (Nginx)** | `/etc/nginx/sites-available/toolify` serves `/home/ubuntu/spotifytoolkit/client/dist` directly and proxies `/login`, `/callback`, `/api/auth/*`, `/refresh_token`, `/anghami/*`, and `/health` to `http://127.0.0.1:8888` |
+| **Web Server (Nginx)** | `/etc/nginx/sites-available/toolify` serves `/home/ubuntu/spotifytoolkit/client/dist` directly and proxies `/login`, `/callback`, `/api/auth/*`, `/refresh_token`, and `/health` to `http://127.0.0.1:8888` |
 | **Process Manager** | PM2 (`spotify-toolkit`) running `server/index.js` on `PORT=8888`, `USE_HTTPS=false` |
 
 ---
@@ -79,4 +79,4 @@ After running the deployment, always verify:
    ```powershell
    curl.exe -s https://toolify.ddns.net/health
    ```
-   Expected JSON: `{"message":"Spotify & Anghami Auth Server is running","providers":{"spotify":true,"anghami":true}}`
+   Expected JSON: `{"message":"Spotify Toolkit Auth Server is running","providers":{"spotify":true}}`

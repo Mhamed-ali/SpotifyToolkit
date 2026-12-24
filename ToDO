@@ -9,3 +9,8 @@
 9: upgrade to Toolkit v2.0 Obsidian Workspace with 2-pass progressive loading & windowed rendering [done]
 10: add Compare & Sync, Top 50 & History, Permanent Playlist Reordering, and Spotify Mini-Player [done]
 11: merge Smart Genre Family Splitter into Insights & add 3-Stage Unavailable Track Replacement Engine [done]
+12: safe changes: backups before every change, checks after it, progress and restore [done]
+13: detection corrections, add to existing playlist, refresh, backup files, home screen icon [done]
+14: phone layout with a bar for the ticked songs [done]
+15: split App.jsx into hooks and components, rewrite the tests [done]
+16: version 3.0: home page, unsorted songs, smart playlists, move, undo, light and dark look, tests for every screen, top artists and genres, shuffle, remaster options, fast return [done]

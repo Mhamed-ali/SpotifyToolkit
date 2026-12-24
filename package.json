@@ -1,12 +1,13 @@
 {
   "name": "spotify30",
-  "version": "1.0.0",
-  "description": "Spotify & Anghami Toolkit WebApp",
+  "version": "3.0.0",
+  "description": "Spotify Toolkit WebApp",
   "scripts": {
-    "install:all": "cd server && npm install && cd ../client && npm install",
-    "server": "cd server && npm start",
+    "install:all": "cd server && npm install && cd ../client && npm install && cd ../e2e && npm install",
+    "server": "cd server && npm run dev",
     "client": "cd client && npm run dev",
     "test": "cd server && npm test && cd ../client && npm test",
+    "test:screens": "cd e2e && npm test",
     "dev": "echo \"Run 'npm run server' and 'npm run client' in separate terminals\""
   },
   "author": "",

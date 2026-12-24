@@ -1,69 +1,68 @@
-# 📋 Requirements Specification — Spotify Toolkit 2.0
+# 📋 Requirements Specification — Spotify Toolkit 3.0
 
-**Last Updated:** November 14, 2026  
-**Production Environment:** [https://toolify.ddns.net](https://toolify.ddns.net)  
-**Active Branch:** `anghami-integration`
+**Last Updated:** December 24, 2026  
+**Production Environment:** [https://toolify.ddns.net](https://toolify.ddns.net)
 
 ---
 
 ## 1. Product Vision & Scope
 
-**Spotify Toolkit 2.0** is a stateless, privacy-first web application that empowers Spotify users to deeply analyze, deduplicate, split, compare, and repair their music library (including `♥ Liked Songs` and all personal/collaborative playlists) using **100% real, non-deprecated Spotify Web APIs**.
+**Spotify Toolkit 3.0** is a stateless, privacy-first web application that empowers Spotify users to deeply analyze, deduplicate, split, compare, and repair their music library (including `♥ Liked Songs` and all personal/collaborative playlists) using **100% real, non-deprecated Spotify Web APIs**.
 
 ---
 
 ## 2. Functional Requirements (FR)
 
 ### FR-1: Authentication & Session Management
-- **FR-1.1 (OAuth 2.0 Authorization Code Flow):** The backend (`server/controllers/auth.controller.js`) shall authenticate users against `accounts.spotify.com/authorize` with CSRF state cookie verification (`spotify_auth_state`).
+- **FR-1.1 (OAuth 2.0 Authorization Code Flow):** The backend (`server/controllers/auth.controller.js`) shall authenticate users against `accounts.spotify.com/authorize` with CSRF state cookie verification (`spotify_auth_state`). A callback whose state is missing, or whose cookie is missing or different, shall be rejected. A cancelled login shall be reported as cancelled. Tokens shall never appear in a page address or request URL, and requests to Spotify shall have a time limit.
 - **FR-1.2 (Required OAuth Scopes):** The application shall request:
   - `user-read-private`, `user-read-email`
   - `playlist-read-private`, `playlist-read-collaborative`
   - `playlist-modify-public`, `playlist-modify-private`
   - `user-library-read`, `user-library-modify`
   - `user-top-read`, `user-read-recently-played`
-- **FR-1.3 (Automatic 401 Token Refresh):** The client (`client/src/services/spotify.service.js`) shall transparently intercept `401 Unauthorized` responses, request a fresh access token via `/refresh_token`, update `localStorage`, and retry the failed request without losing user state.
-- **FR-1.4 (External Playlist Link Loader):** Users shall be able to paste any public Spotify playlist URL or URI (`https://open.spotify.com/playlist/...` or `spotify:playlist:...`) to load and analyze it on demand.
+- **FR-1.3 (Automatic 401 Token Refresh):** The client (`client/src/services/spotify.service.js`) shall transparently intercept `401 Unauthorized` responses, request a fresh access token via `POST /api/auth/session`, keep it in memory only, and retry the failed request without losing user state. When the login itself has ended, the client shall say so and return to the login screen.
+- **FR-1.4 (External Playlist Link Loader):** Users shall be able to paste a playlist link in any form Spotify gives, a URI or an ID, before or after login. Anything else shall be refused with an explanation.
 
 ---
 
 ### FR-2: Scope Selection & Progressive Library Loading
-- **FR-2.1 (Unified Scope Sidebar):** The left sidebar (`296px` width) shall display:
-  - `🔥 All Songs (Combined)` — deduplicated/aggregated library view across `♥ Liked Songs` and all user playlists.
-  - `♥ Liked Songs` — virtual playlist (`__LIKED_SONGS__`) backed by `/v1/me/tracks`.
+- **FR-2.1 (Menu):** The menu shall list the tools, and below them:
+  - `Everything`: all songs across `♥ Liked Songs` and all user playlists, each of them once.
+  - `♥ Liked Songs`: virtual playlist (`LIKED_SONGS`) backed by `/v1/me/tracks`.
   - All user-owned and followed playlists with real-time search filtering.
-- **FR-2.2 (Multi-Select Scope Mode):** Users shall be able to toggle **Multi-Select** in the sidebar to combine any arbitrary subset of playlists into a single analysis scope.
-- **FR-2.3 (Two-Pass Progressive Loading & Live Visualizer):**
-  - **Pass 1 (`0% → 75%`):** Scans track metadata across playlists (`100` tracks/batch) and `Liked Songs` (`50` tracks/batch), utilizing `tracksCacheRef` for instant (`0ms`) cache hits on previously loaded playlists and streaming uncached playlists in parallel batches (`BATCH_SIZE = 4`).
-  - **Pass 2 (`75% → 100%`):** Collects uncached Spotify artist IDs and fetches artist genres in batches of `50` (`GET /v1/artists`), updating the progress bar after every chunk and hiding the visualizer immediately upon completion.
-- **FR-2.4 (Source Playlist Attribution & Hover Popover):** In `🔥 All Songs (Combined)` or Multi-Select scopes, each track row shall display its primary source playlist and a `+N` badge (e.g., `Liked Songs +3`). Hovering over the badge shall display a rich popover listing every playlist containing that track.
+- **FR-2.2 (Multi-Select Scope Mode):** Users shall be able to choose several playlists in the menu to combine any arbitrary subset of playlists into a single analysis scope.
+- **FR-2.3 (Progressive Loading):** Playlists shall load one after another while the list fills, then the artist genres in batches of `50`. A bar shall show what is loading and how far it is.
+- **FR-2.4 (Source Playlist Attribution & Hover Popover):** Each song shall display its primary source playlist and a `+N` badge (e.g., `Liked Songs +3`). Hovering over the badge shall display a rich popover listing every playlist containing that track.
+
+- **FR-2.5 (Honest Counts):** When Spotify does not return all songs of a playlist, the app shall name the playlist, say how many are missing, and offer to try again. It shall not compare such a playlist, or save its order.
+- **FR-2.6 (Refresh):** Users shall be able to load their library again without logging out.
+- **FR-2.7 (Fast Return):** On the next visit the app shall load only the playlists that changed, and show the others from the browser. It shall keep songs for at most a week, and remove them when the user logs out.
 
 ---
 
 ### FR-3: Workflow 1 — 🌙 Arabic Track Extractor (`arabic`)
-- **FR-3.1 (Multi-Tier Heuristic + Genre Detection):** `ArabicDetector.js` shall classify tracks using:
-  1. **Tier 1 (Unicode Script):** `/[\u0600-\u06FF]/` in Track Title, Artist Name (when not in strict mode), or Album Name.
-  2. **Tier 2 (Transliterated Keywords):** Whole-word boundary (`\b`) matching against Franco-Arabic cultural/musical terms (`Habibi`, `Mahraganat`, `Shaabi`, `Tarab`, `Khaleeji`, etc.).
-  3. **Tier 3 (Known Arabic Artists):** Broad and strict exact-match artist registries (`Amr Diab`, `Cairokee`, `Fairuz`, `Wegz`, `Ruby`, `Muslim`, etc.).
-  4. **Pass 2 (Spotify Artist Genres):** Official Spotify MENA/Arabic genre substrings (`arab`, `egyptian`, `khaleeji`, `levantine`, `mahraganat`, `shaabi`, `tarab`, `oriental`, `halay`, `dabke`, `moroccan`, `algerian`, `tunisian`, `iraqi`, `syrian`, `lebanese`, `palestinian`, `jordanian`, `sudanese`, `yemeni`, `libyan`, ` gulf `).
-- **FR-3.2 (Strict Arabic Extraction Toggle):** When enabled in Advanced Options, detection shall ignore artist name script and Spotify artist genres, relying strictly on Track Title or explicitly curated Arabic artists so purely English songs by Arabic artists are excluded.
-- **FR-3.3 (Global vs. Scope Badges):** The top workflow card (`🌙 Arabic Extractor`) shall always show the **global** Arabic match count across the entire library (`globalArabicCount`), while the workspace header badge shows the count for the currently selected playlist/scope.
-- **FR-3.4 (Accurate Empty-Playlist State):** When a selected playlist finishes loading with `0` Arabic matches, the workspace shall immediately display `"No tracks match the current filter"` rather than remaining stuck in `"Analyzing your music library..."`.
+- **FR-3.1 (Detection):** `ArabicDetector.js` shall classify tracks by Arabic script, Arabic words in Latin letters, known artists, and Spotify's artist genres, matched by whole words. Persian, Urdu and Kurdish titles shall not count as Arabic script. Words and names that other languages use too shall need a second sign or a genre that fits.
+- **FR-3.2 (Strict Arabic Extraction Toggle):** When enabled, detection shall ignore artist name script and Spotify artist genres, relying strictly on Track Title or explicitly curated Arabic artists so purely English songs by Arabic artists are excluded.
+- **FR-3.3 (Counts):** The menu shall always show the counts for the whole library, and the title of a tool the count for the chosen playlists.
+- **FR-3.4 (Accurate Empty-Playlist State):** When a selected playlist finishes loading with `0` Arabic matches, the workspace shall say so, with the number of tracks scanned.
+- **FR-3.5 (Corrections):** Users shall be able to see the songs that were left out, and mark a song, or everything by its artist, as Arabic or not. The browser shall remember this per user, and it shall win over the detection.
 
 ---
 
-### FR-4: Workflow 2 — 🧹 1-Click Duplicate Cleaner (`dupes`)
-- **FR-4.1 (Context-Scoped Advanced Options):** When `🧹 Clean Duplicates` is active, Advanced Options shall display only deduplication settings (`Match Criteria`, `Duration Tolerance`, `Deduplication Scope`, `Default Keep Strategy`) and hide unrelated Arabic extraction settings.
+### FR-4: Workflow 2 — 🧹 1-Click Duplicate Cleaner (`duplicates`)
+- **FR-4.1 (Options):** Each tool shall show only its own options. For duplicates: how songs match, how much their length may differ, whether a remaster is a copy, where to look, and which copy to keep.
 - **FR-4.2 (Strict vs. Fuzzy Clustering):**
-  - **Strict:** Clusters tracks with identical Spotify Track IDs or exact normalized `Title | Primary Artist | Duration (ms)`.
+  - **Strict:** Clusters tracks with identical Spotify Track IDs.
   - **Fuzzy (`±0s` to `±5s`):** Normalizes track titles (stripping `Remastered`, `Radio Edit`, `feat.`, etc.) and groups recordings by the same primary artist whose duration difference is within `durationTolerance` seconds (default `±2s`).
 - **FR-4.3 (Per-List vs. Cross-List Scope):**
   - **Per-List (`per` — Default):** Detects duplicates only within the same playlist.
   - **Cross-List (`cross`):** Detects duplicates across all playlists in the active scope.
 - **FR-4.4 (Playable-First Smart Keep Strategy):**
-  - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of whether `Oldest`, `Newest`, or `Popular` is selected.
-  - Among equally playable copies, the user's chosen strategy (`Oldest` added date, `Newest` added date, or highest `Popular` score) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).
-- **FR-4.5 (Safe Same-URI Deletion):** When removing duplicate copies of the exact same Spotify URI within a single playlist, the client shall pass occurrence-indexed `positions` where supported or automatically re-add the preserved `KEEP` copy so Spotify's URI-wide `DELETE` endpoint never wipes all copies.
+  - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of the chosen strategy.
+  - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).
+- **FR-4.5 (Safe Same-URI Deletion):** Spotify deletes every copy of a URI. The client shall add the preserved `KEEP` copies back right after each delete request, check that they are there, and move them to their old position. If that fails, it shall say so and offer the backup. Playlists the user cannot edit shall not take part in duplicate detection.
+- **FR-4.6 (Safe Changes):** Remove, Replace and Sync shall re-read the playlist and stop if it differs from what was loaded, save a backup before writing, and report only what Spotify confirmed. Nothing shall be ticked by default outside Duplicates, and a song in several playlists shall be removed only from the ones the user picks.
 
 ---
 
@@ -72,57 +71,63 @@
   - **Only in A (`A − B`):** Tracks in A missing from B.
   - **Shared Overlap (`A ∩ B`):** Tracks present in both A and B.
   - **Combined Union (`A ∪ B`):** Deduplicated union of A and B.
-- **FR-5.2 (1-Click Sync & Export):** Users shall be able to push selected `A − B` tracks directly into Playlist B (if editable) or save any comparison result as a new Spotify playlist.
+- **FR-5.2 (1-Click Sync & Export):** Users shall be able to push selected `A − B` tracks directly into Playlist B (if editable) or save any comparison result to a new or existing playlist. Liked Songs can be the target too.
 
 ---
 
-### FR-6: Workflow 4 — 🏆 Top 50 & Listening History (`top`)
+### FR-6: Workflow 4 — 🏆 Top 50 & Listening History (`top50`)
 - **FR-6.1 (Live Time-Range Selector):** Users shall switch between:
-  - `🔥 Last 4 Weeks` (`short_term` Top 50 Tracks & Top Artists)
-  - `📅 Last 6 Months` (`medium_term` Top 50 Tracks & Top Artists)
-  - `👑 All-Time Top 50` (`long_term` Top 50 Tracks & Top Artists)
-  - `🕒 Recently Played` (Last 50 played tracks with playback timestamps)
-- **FR-6.2 (1-Click Top 50 Playlist Snapshot):** Users shall be able to save any Top 50 or Recently Played view as a new Spotify playlist in 1 click.
+  - `Last 4 Weeks` (`short_term` Top 50 Tracks & Top Artists)
+  - `Last 6 Months` (`medium_term` Top 50 Tracks & Top Artists)
+  - `All Time` (`long_term` Top 50 Tracks & Top Artists)
+  - `Recently Played` (Last 50 played tracks with playback timestamps)
+- **FR-6.2 (Artists, Genres and Arrows):** Users shall see their top 50 artists, with how many of their songs they have, and their top genres. Songs, artists and genres shall show how many places they moved since the last visit on an earlier day.
+- **FR-6.3 (1-Click Top 50 Playlist Snapshot):** Users shall be able to save any Top 50 or Recently Played view to a new or existing playlist.
 
 ---
 
 ### FR-7: Workflow 5 — 📊 Insights, Health & Smart Genre Splitter (`insights`)
-- **FR-7.1 (Library KPI & Health Cards):** Display Total Tracks, Total Duration, Average Popularity (`0–100`), Explicit Track Count/Percentage, and an interactive **👻 Unplayable / Locked** card.
-- **FR-7.2 (🎸 Smart Genre Family Splitter):**
-  - Classify tracks in the active scope into 6 genre families using real Spotify Artist Genres:
-    1. `🌙 Arabic & MENA`
-    2. `🎤 Hip-Hop & Rap`
-    3. `⚡ Electronic & Dance`
-    4. `🎸 Rock & Indie`
-    5. `✨ Pop & Mainstream`
-    6. `☕ Chill, R&B & Soul`
-  - Clicking any genre card filters the track table below and surfaces a **`➕ Save "[Genre]" (N)`** button in the workspace header.
+- **FR-7.1 (KPI Cards):** Display Average Popularity (or that Spotify did not share it), Arabic share, Total Duration, Explicit Percentage, and an interactive **👻 Unavailable** card.
+- **FR-7.2 (🎸 Genre Splitter):** Sort the songs in scope into `🌙 Arabic & MENA`, `🎤 Hip-Hop & R&B`, `✨ Pop & Dance`, `🎸 Rock & Indie`, `🎹 Electronic & House`, `☕ Chill, Acoustic & Other` and `❔ Unknown Genre`, using their artists' Spotify genres. Clicking a group shall filter the list, so that **Save to playlist** saves that group.
 - **FR-7.3 (🎤 Top Artists & 📅 Release Decades Charts):** Interactive horizontal bar charts that filter the track list by artist or release decade on click.
 - **FR-7.4 (🔄 3-Stage Unavailable / Locked Track Replacement Engine):**
-  - **Detection (`isTrackUnplayableOrLocal`):** Flags tracks where `is_local === true`, `is_playable === false`, `!id && !uri`, or `available_markets.length === 0`.
-  - **Stage 1 (Automatic Local Library Cross-Match — `0` API calls):** Automatically cross-matches every dead/locked track against all playable tracks cached across the user's playlists and `Liked Songs` (`localDeadReplacementsMap`).
-  - **Stage 2 (Spotify ISRC Master Lookup):** When the user clicks **`🔍 Find Replacements`**, queries `GET /v1/search?type=track&market=from_token&q=isrc:{isrc}` for any dead track carrying an ISRC code (`external_ids.isrc`).
-  - **Stage 3 (Fuzzy Title + Artist + Duration `±3s` Search):** Queries `GET /v1/search?type=track&market=from_token&q=track:... artist:...` and scores playable candidates via `findBestPlayableReplacement`:
+  - **Detection (`isTrackUnplayableOrLocal`):** Flags tracks where `is_local === true`, `is_playable === false`, or `!id && !uri`. An empty `available_markets` list is not proof, because Spotify may play another copy of the song, so the client shall ask Spotify (`GET /v1/tracks?market=from_token`) before it calls such a song unavailable.
+  - **Stage 1 (Automatic Local Library Cross-Match — `0` API calls):** Automatically cross-matches every dead/locked track against all playable tracks cached across the user's playlists and `Liked Songs`.
+  - **Stage 2 (Spotify ISRC Master Lookup):** When the user clicks **Find replacements on Spotify**, queries `GET /v1/search?type=track&market=from_token&q=isrc:{isrc}` for any dead track carrying an ISRC code (`external_ids.isrc`).
+  - **Stage 3 (Fuzzy Title + Artist + Duration `±3s` Search):** Queries `GET /v1/search?type=track&market=from_token&q={title} {artists}` and scores playable candidates via `findBestPlayableReplacement`:
     - **Tier 3:** Exact ISRC studio master match.
     - **Tier 2:** Normalized Title (edition suffixes stripped) + Primary Artist + Duration within `±3,000ms`.
     - **Tier 1:** Normalized Title + Shared Artist + Duration within `±5,000ms`.
   - **1-Click Preview & Swap:**
-    - Track rows display `🔒 Unavailable` and `🔄 Replacement Ready` badges with **`▶ Test New`** (loads the playable replacement in the mini-player) and **`⚡ Replace`** (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
-    - Bulk **`🔄 Replace All Found (N)`** swaps all matched dead tracks in one operation.
+    - Songs are marked `Unavailable`. When a playable version is found, **Hear new** plays it and **Replace** puts it in place (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
+    - **Replace N** lists every pair for approval. Only exact matches start ticked: the same ISRC, or the same title and artist within 3 seconds and not live versus studio. Replacements for read-only playlists are added to Liked Songs only if the user asks.
 
 ---
 
 ### FR-8: Permanent Playlist Reordering, Excel Export & Mini-Player
-- **FR-8.1 (Permanent Playlist Sort — `💾 Save Order to Spotify`):** When viewing a single editable playlist with a non-default sort order (`Release Date`, `Popularity`, `Duration`, `Track Name`, `Artist`), a **`💾 Save Order to Spotify`** button shall permanently write the sorted track order to Spotify via `PUT /v1/playlists/{id}/tracks` (first 100 URIs) followed by chunked `POST` requests.
-- **FR-8.2 (Rich Excel Export — `ExcelExporter.js`):** Users shall export selected tracks to `.xlsx` with customizable columns, clickable `=HYPERLINK(...)` Spotify links, ISRC codes, release dates, match reasons, and source playlists.
-- **FR-8.3 (Embedded Spotify Mini-Player):** Clicking `▶` on any track row or `▶ Test New` on a replacement candidate shall open the floating bottom Spotify iframe player (`https://open.spotify.com/embed/track/{id}`).
+- **FR-8.1 (Save this order):** When one editable playlist is open and sorted, a **Save this order** button shall permanently sort the whole playlist, including songs hidden by filters, using only Spotify's move request (`PUT /v1/playlists/{id}/items` with `range_start` / `insert_before`), which cannot remove songs. It shall refuse to save when the playlist is not fully loaded.
+- **FR-8.2 (Sorting and Shuffling):** Lists shall sort by title, artist, album, date added, release year, length and popularity, or in a random order. A playlist that the user can edit shall have a **Shuffle** button, and the order on the screen shall be the one that is saved.
+- **FR-8.3 (Rich Excel Export — `ExcelExporter.js`):** Users shall export the ticked tracks, or all shown, to `.xlsx` with the columns they choose, links to Spotify, ISRC codes, release dates, match reasons, and source playlists. Names from Spotify shall never be read as formulas.
+- **FR-8.4 (Backups):** The browser shall keep a playlist's songs and order from before each change (the last `40`), undo a change on request with visible progress, and save them to a file that can be loaded on another device. A file from another account, or one that is not a backup, shall be refused.
+- **FR-8.5 (Embedded Spotify Mini-Player):** Playing a song or a replacement shall open the small Spotify player at the bottom (`https://open.spotify.com/embed/track/{id}`).
+
+### FR-9: Home, Unsorted, Smart Playlists, Move & Undo
+- **FR-9.1 (Home):** The first screen shall show how many songs the library has and how many are Arabic, and count extra copies, songs that no longer play, and liked songs in no playlist, each with a button that opens the right tool. It shall chart the songs added each year, and list the last changes with **Undo**.
+- **FR-9.2 (Unsorted):** Shall list the liked songs that are in none of the playlists the user can edit.
+- **FR-9.3 (Smart Playlists):** Users shall be able to save a view (All songs, Arabic songs, Unsorted or Insights, with its filters and playlists) as a playlist that stays up to date. The app shall show how many new songs fit, and add them with one tap. A song that the user took out shall not come back.
+- **FR-9.4 (Move):** Users shall be able to move the ticked songs to a new or existing playlist, and choose where they are taken out. Nothing shall be taken out before Spotify confirms that the songs arrived.
+- **FR-9.5 (Undo):** After every change the message shall offer **Undo**, which puts all playlists of that change back, takes out only what the change added, and keeps songs added since.
+- **FR-9.6 (Look):** The app shall follow the device's light or dark look until the user chooses one.
 
 ---
 
 ## 3. Non-Functional Requirements (NFR)
 
 - **NFR-1 (100% Real Spotify APIs — Zero Mocks):** Every feature must use live, non-deprecated Spotify Web API endpoints. Deprecated endpoints (`/v1/audio-features`, `/v1/recommendations`) and simulated/fake fallbacks are strictly prohibited.
-- **NFR-2 (UI Responsiveness & Windowed Rendering):** Track lists exceeding `150` items shall render progressively (`visibleTrackCount` windowing in increments of `150`) so switching between `3,900+` tracks in `🔥 All Songs (Combined)` remains instantaneous (`<16ms` frame budget).
-- **NFR-3 (Rate-Limit Resilience):** All Spotify API calls in `spotify.service.js` shall automatically respect `429 Too Many Requests` (`Retry-After` / exponential backoff) and retry transient network failures up to `3` times.
-- **NFR-4 (Security & Log Redaction):** Neither the Express backend nor the client ring-buffer logger shall ever log raw OAuth tokens (`Bearer ...`, `access_token=...`, `refresh_token=...`); all sensitive tokens are automatically redacted as `[REDACTED]`.
+- **NFR-2 (UI Responsiveness):** Long lists shall show the first `120` songs and more on request, so switching between playlists stays instant.
+- **NFR-3 (Rate-Limit Resilience):** All Spotify API calls in `spotify.service.js` shall automatically respect `429 Too Many Requests` (`Retry-After` / exponential backoff) and retry reads up to `3` times after a network failure or server error. A request that may have added songs shall not be sent again before the playlist is checked. Every request shall have a time limit.
+- **NFR-4 (Security & Log Redaction):** Neither the Express backend nor the client logger shall ever log raw OAuth tokens (`Bearer ...`, `access_token=...`, `refresh_token=...`); all sensitive tokens are automatically redacted as `[REDACTED]`.
 - **NFR-5 (Production VM Stability):** The Oracle Cloud Ubuntu VM (`152.67.91.217` / `https://toolify.ddns.net`) shall maintain a persistent `2 GB` `/swapfile`, serve static frontend assets directly via Nginx (`Option A`), and run the Express OAuth server under PM2 (`spotify-toolkit` on `127.0.0.1:8888`).
+- **NFR-6 (Phones):** Every screen shall fit a width of `330` px without sideways scrolling, buttons shall be at least `40` px high, fields shall not make iPhones zoom in, and the actions for ticked songs shall stay in reach while scrolling.
+- **NFR-7 (Readable for everyone):** Text shall have enough contrast in light and dark, every control shall have a name for screen readers and work with the keyboard, and movement shall stop when the device asks for less motion.
+- **NFR-8 (Tests):** Every feature shall have automated tests: its logic in `client/tests` or `server/tests`, and what the user does and sees in `e2e/tests`.

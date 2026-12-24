@@ -1,0 +1,353 @@
+import { expect, test } from '../support/app.js';
+import { song, songs } from '../support/fakeSpotify.js';
+import { HELLO, KIFAK, LEVITATING, NOSS, NOUR, YELLOW, library } from '../support/library.js';
+
+test('Home counts the library and opens the right tool for each problem', async ({ app }) => {
+    await app.start(library());
+    await expect(app.heading).toHaveText('Your library');
+    await expect(app.page.getByText('7 songs in 3 playlists')).toBeVisible();
+    const tasks = app.page.getByRole('region', { name: 'To tidy up' });
+    await expect(tasks.getByRole('listitem')).toHaveText([/^1extra copy/, /^1song that no longer plays/, /^1liked song in no playlist/]);
+
+    await tasks.getByRole('button', { name: 'Review' }).click();
+    await expect(app.heading).toHaveText('Duplicates2');
+    await app.go('Home');
+    await tasks.getByRole('button', { name: 'Replace' }).click();
+    await expect(app.heading).toHaveText('Insights1');
+    await expect(app.titles).toHaveText(['Clocks']);
+    await expect(app.titles).toBeInViewport();
+    await app.go('Home');
+    await tasks.getByRole('button', { name: 'Sort' }).click();
+    await expect(app.titles).toHaveText(['Kifak Inta']);
+
+    await app.go('Home');
+    await app.button('3 Arabic (43%)').click();
+    await expect(app.heading).toHaveText('Arabic songs3');
+    await app.go('Home');
+    await app.button('2 songs added in 2021').click();
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Yellow']);
+    await expect(app.page.getByLabel('When songs were added')).toHaveValue('2021');
+});
+
+test('Home says so when there is nothing to do, also for an empty library', async ({ app }) => {
+    await app.start(library({ liked: [HELLO], playlists: { Party: [HELLO] } }));
+    await expect(app.page.getByText('Nothing. Your library is in order.')).toBeVisible();
+    await app.spotify.playlists.splice(0);
+    app.spotify.liked = [];
+    await app.button('Refresh').click();
+    await expect(app.page.getByText('0 songs in 0 playlists')).toBeVisible();
+    for (const tool of ['All songs', 'Arabic songs', 'Duplicates', 'Unsorted', 'Compare', 'Insights']) {
+        await app.go(tool);
+        await expect(app.count).toHaveText('0');
+    }
+});
+
+test('All songs: each song once, with search, dates and sorting', async ({ app }) => {
+    await app.start(library());
+    await app.go('All songs');
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Yellow', 'Hello', 'Kifak Inta', 'Clocks', 'Ah W Noss', 'Levitating']);
+    await expect(app.row('Yellow')).toContainText('+2');
+
+    await app.choose('Sort songs', 'Sort: Title');
+    await expect(app.titles.first()).toHaveText('Ah W Noss');
+    await app.choose('Sort songs', 'Sort: Newest release');
+    await expect(app.titles.first()).toHaveText('Levitating');
+    await app.choose('Sort songs', 'Sort: Most popular');
+    await expect(app.titles.first()).toHaveText('Yellow');
+
+    await app.choose('Sort songs', 'Sort: Oldest added');
+    await expect(app.titles.first()).toHaveText('Clocks');
+    await app.choose('Sort songs', 'Sort: Playlist order');
+    await expect(app.titles.first()).toHaveText('Nour El Ain');
+
+    await app.choose('When songs were added', 'Added this year');
+    await expect(app.titles).toHaveText(['Kifak Inta', 'Ah W Noss'], { useInnerText: true });
+    await app.page.getByLabel('Search songs').fill('nancy');
+    await expect(app.titles).toHaveText(['Ah W Noss']);
+    await app.page.getByLabel('Search songs').fill('nothing like this');
+    await expect(app.page.getByText('No songs match these filters.')).toBeVisible();
+});
+
+test('One playlist or several can be chosen, and searched by name', async ({ app }) => {
+    await app.start(library());
+    await app.choosePlaylist('Party');
+    await expect(app.heading).toHaveText('Party2');
+    await app.button('Choose several playlists').click();
+    await app.playlistRow('Top hits').click();
+    await expect(app.heading).toHaveText('Party + Top hits4');
+    await app.go('Arabic songs');
+    await expect(app.titles).toHaveText(['Ah W Noss']);
+    await app.playlistRow('Party').click();
+    await expect(app.count).toHaveText('0');
+    await app.playlistRow('Everything').click();
+    await expect(app.count).toHaveText('3');
+
+    await app.page.getByLabel('Find a playlist').fill('par');
+    await expect(app.playlistRow('Mix')).toHaveCount(0);
+    await expect(app.playlistRow('Party')).toBeVisible();
+    await app.page.getByLabel('Find a playlist').fill('zzz');
+    await expect(app.page.getByText('No playlist has that name.')).toBeVisible();
+});
+
+test('Arabic songs: found by artist, corrected by hand, and remembered', async ({ app }) => {
+    await app.start(library());
+    await app.go('Arabic songs');
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Kifak Inta', 'Ah W Noss']);
+    await expect(app.row('Nour El Ain')).toContainText('Known artist: Amr Diab');
+
+    await app.tick('Nour El Ain');
+    await app.withSelection('Not Arabic');
+    await app.dialog.getByRole('button', { name: 'Remember' }).click();
+    await expect(app.titles).toHaveText(['Kifak Inta', 'Ah W Noss']);
+
+    await app.button('Not Arabic (5)').click();
+    await app.tick('Yellow');
+    await app.withSelection('Arabic');
+    await app.dialog.getByText('Every song by this artist').click();
+    await app.dialog.getByRole('button', { name: 'Remember' }).click();
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Hello', 'Levitating']);
+
+    await app.page.reload();
+    await app.settled();
+    await app.go('Arabic songs');
+    await expect(app.titles).toHaveText(['Yellow', 'Kifak Inta', 'Clocks', 'Ah W Noss']);
+    await app.page.getByText('How Arabic songs are found').click();
+    await expect(app.page.getByText('You corrected 1 song and 1 artist.')).toBeVisible();
+    await app.button('Forget all').click();
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Kifak Inta', 'Ah W Noss']);
+});
+
+test('Arabic songs: genres count, except in strict mode, which is remembered', async ({ app }) => {
+    const unknown = song('Midnight', 'New Band');
+    await app.start(library({ liked: [unknown, KIFAK], playlists: {}, genres: { artistnewband: ['egyptian pop'] } }));
+    await app.go('Arabic songs');
+    await expect(app.titles).toHaveText(['Midnight', 'Kifak Inta']);
+    await app.page.getByText('How Arabic songs are found').click();
+    await app.button('Strict', { exact: true }).click();
+    await expect(app.titles).toHaveText(['Kifak Inta']);
+    await app.page.reload();
+    await app.settled();
+    await app.go('Arabic songs');
+    await expect(app.titles).toHaveText(['Kifak Inta']);
+});
+
+test('Duplicates: the options decide what counts as a copy', async ({ app }) => {
+    const remaster = song('Yellow - 2011 Remaster', 'Coldplay', { duration_ms: 202000 });
+    await app.start(library({ liked: [YELLOW], playlists: { Mix: [YELLOW, remaster], Party: [YELLOW] } }));
+    await app.go('Duplicates');
+    await expect(app.titles).toHaveText(['Yellow', 'Yellow - 2011 Remaster']);
+    await expect(app.page.getByTestId('selected')).toHaveText('1 of 2 selected');
+
+    await app.page.getByText('How duplicates are found').click();
+    await app.button('Same track').click();
+    await expect(app.count).toHaveText('0');
+    await app.button('Across playlists').click();
+    await expect(app.titles).toHaveText(['Yellow', 'Yellow', 'Yellow']);
+    await app.button('Same song').click();
+    await expect(app.count).toHaveText('4');
+    await app.page.getByLabel('Seconds that the length may differ').fill('0');
+    await expect(app.count).toHaveText('3');
+});
+
+test('Duplicates: remasters can be kept, and the original release can stay', async ({ app, page }) => {
+    const album = (year) => ({ album: { id: `a${year}`, name: 'Album', release_date: `${year}-06-26`, images: [] } });
+    const remaster = song('Yellow - 2011 Remaster', 'Coldplay', { ...album(2000), added: '2015-01-01T00:00:00Z' });
+    const reissue = song('Yellow', 'Coldplay', { id: 'reissue', ...album(2020), added: '2018-01-01T00:00:00Z' });
+    const first = song('Yellow', 'Coldplay', { id: 'first', ...album(2000), added: '2022-01-01T00:00:00Z' });
+    await app.start(library({ liked: [], playlists: { Mix: [remaster, reissue, first] } }));
+    await app.go('Duplicates');
+    const kept = page.getByRole('listitem').filter({ hasText: /Keep/ });
+    await expect(app.count).toHaveText('3');
+    await expect(kept).toContainText('Yellow - 2011 Remaster');
+
+    await page.getByText('How duplicates are found').click();
+    await app.choose('Which copy to keep', 'Original release');
+    await expect(kept).toContainText('Coldplay, 2000');
+    await expect(kept).not.toContainText('Remaster');
+    await app.button('Keep both').click();
+    await expect(app.titles).toHaveText(['Yellow', 'Yellow']);
+    await app.button('Same track').click();
+    await expect(app.button('Keep both')).toBeDisabled();
+    await app.button('Same song').click();
+
+    // The choices are remembered
+    await page.reload();
+    await app.settled();
+    await app.go('Duplicates');
+    await app.withSelection('Remove');
+    await app.dialog.getByRole('button', { name: /^Remove \d/ }).click();
+    await expect(app.toast).toContainText('Removed 1 song');
+    expect(app.spotify.playlist('Mix').songs.map(s => s.id)).toEqual([remaster.id, 'first']);
+});
+
+test('Unsorted: only liked songs that are in none of my own playlists', async ({ app }) => {
+    await app.start(library({ liked: [NOUR, LEVITATING, KIFAK, NOSS] }));
+    await app.go('Unsorted');
+    // "Levitating" is only in a playlist of someone else
+    await expect(app.titles).toHaveText(['Levitating', 'Kifak Inta']);
+});
+
+test('Compare: missing, shared and combined, and adding what is missing', async ({ app }) => {
+    await app.start(library());
+    await app.go('Compare');
+    await app.choose('First playlist', 'Liked Songs (4)');
+    await app.choose('Second playlist', 'Party (2)');
+    const status = app.page.getByTestId('compare-status');
+    await expect(status).toHaveText('3 songs from the first playlist, not in the second.');
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Yellow', 'Kifak Inta']);
+    await app.button('In both').click();
+    await expect(app.titles).toHaveText(['Hello']);
+    await app.button('Combined').click();
+    await expect(app.count).toHaveText('5');
+
+    await app.button('Missing from second').click();
+    await app.button('Add 3 songs to the second').click();
+    await expect(status).toHaveText('0 songs from the first playlist, not in the second.');
+    expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss', 'Nour El Ain', 'Yellow', 'Kifak Inta']);
+    await app.undo();
+    expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
+
+    await app.choose('Second playlist', 'Top hits (2)');
+    await expect(app.button(/^Add \d+ songs? to the second/)).toBeDisabled();
+    await app.choose('Second playlist', 'Liked Songs (4)');
+    await expect(status).toHaveText('Choose two different playlists.');
+});
+
+test('Top songs: every period, and a way to approve when Spotify asks for it', async ({ app }) => {
+    await app.start(library());
+    await app.go('Top songs');
+    await expect(app.titles).toHaveText(['Hello', 'Yellow']);
+    await expect(app.row('Yellow')).toContainText('#2');
+    await app.button('Recently played').click();
+    await expect(app.titles).toHaveText(['Levitating']);
+    await expect(app.row('Levitating')).not.toContainText('#');
+    await expect(app.button('Artists', { exact: true })).toHaveCount(0);
+
+    app.spotify.intercept = (method, path) => (path.startsWith('/me/top') ? [403, { error: { status: 403 } }] : null);
+    await app.button('All time').click();
+    await app.button('Connect again').click();
+    await expect(app.page.getByText('Spotify login page')).toBeVisible();
+    app.spotify.intercept = () => null;
+    await app.page.goto('/?login=success');
+    await expect(app.heading).toHaveText('Top songs2');
+});
+
+test('Top artists and genres, with the songs I have by each artist', async ({ app, page }) => {
+    await app.start(library({ top: [HELLO, YELLOW, song('Not mine', 'Dua Lipa'), song('Untagged', 'New Band')] }));
+    await app.go('Top songs');
+    await app.tick('Hello');
+    await app.button('Artists', { exact: true }).click();
+    await expect(app.heading).toHaveText('Top artists4');
+    await expect(app.selectionBar).toHaveCount(0);
+    const artists = page.getByRole('list', { name: 'Top artists' }).getByRole('listitem');
+    await expect(artists).toHaveText([/^1Adele.*pop.*1 song$/, /^2Coldplay.*alternative rock.*2 songs$/, /^3Dua Lipa.*1 song$/, /^4New Band$/]);
+
+    await app.button('Genres', { exact: true }).click();
+    await expect(app.heading).toHaveText('Top genres3');
+    await expect(page.getByRole('list', { name: 'Top genres' }).getByRole('listitem'))
+        .toHaveText(['1popAdele', '2alternative rockColdplay', '3dance popDua Lipa']);
+
+    await app.button('Artists', { exact: true }).click();
+    await artists.nth(1).getByRole('button', { name: '2 songs' }).click();
+    await expect(app.titles).toHaveText(['Yellow', 'Clocks']);
+});
+
+test('Top songs: arrows show what moved since the last visit on another day', async ({ app, page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
+    await app.start(library({ top: [HELLO, YELLOW, NOUR] }));
+    await app.go('Top songs');
+    await expect(page.getByText('Come back another day')).toBeVisible();
+    await expect(page.locator('.rank-change')).toHaveCount(0);
+
+    const visit = async (day, top) => {
+        await page.clock.setFixedTime(new Date(day));
+        app.spotify.top = top;
+        await page.reload();
+        await app.settled();
+        await app.go('Top songs');
+        await expect(app.titles).toHaveCount(top.length);
+    };
+    const expectChanges = async () => {
+        await expect(page.getByText('since your visit on Dec 20, 2026')).toBeVisible();
+        await expect(app.row('Nour El Ain')).toContainText('Up 2');
+        await expect(app.row('Hello')).toContainText('Down 1');
+        await expect(app.row('Kifak Inta')).toContainText('New');
+        await app.button('Artists', { exact: true }).click();
+        await expect(page.getByRole('listitem').filter({ hasText: 'Amr Diab' })).toContainText('Up 2');
+    };
+    await visit('2026-12-23T10:00:00', [NOUR, HELLO, KIFAK]);
+    await expectChanges();
+    // A second visit on the same day still compares with the earlier day
+    await visit('2026-12-23T18:00:00', [NOUR, HELLO, KIFAK]);
+    await expectChanges();
+    // The next day, nothing moved
+    await visit('2026-12-24T10:00:00', [NOUR, HELLO, KIFAK]);
+    await expect(page.getByText('since your visit on Dec 23, 2026')).toBeVisible();
+    await expect(page.locator('.rank-change')).toHaveCount(0);
+});
+
+test('Insights: numbers, and charts that filter the list', async ({ app }) => {
+    await app.start(library());
+    await app.go('Insights');
+    await expect(app.page.locator('.facts')).toContainText('43%3 songs');
+    const chart = (name, bar) => app.page.getByRole('region', { name }).getByRole('button', { name: bar });
+    await chart('Artists', 'Coldplay').click();
+    await expect(app.titles).toHaveText(['Yellow', 'Clocks']);
+    await chart('Decades', '2000s').click();
+    await expect(app.count).toHaveText('2');
+    await app.page.getByTitle('Clear this filter').first().click();
+    await expect(app.titles).toHaveText(['Yellow', 'Clocks', 'Ah W Noss']);
+    await chart('Decades', '2000s').click();
+    await chart('Genres', 'Pop').click();
+    await expect(app.titles).toHaveText(['Hello', 'Levitating']);
+
+    // Saving suggests a name that fits the genre
+    await app.button('Save to playlist').click();
+    await expect(app.dialog.getByLabel('Name')).toHaveValue(/pop/i);
+});
+
+test('Playing a song opens the player, and stops', async ({ app }) => {
+    await app.start(library());
+    await app.go('All songs');
+    const player = app.page.getByTitle(/^Spotify preview/);
+    await app.button('Play Hello').click();
+    await expect(player).toHaveAttribute('src', new RegExp(HELLO.id));
+    await app.button('Play Yellow').click();
+    await expect(player).toHaveAttribute('src', new RegExp(YELLOW.id));
+    await app.button('Stop Yellow').click();
+    await expect(player).toHaveCount(0);
+    await expect(app.selectionBar).toHaveCount(0);
+});
+
+test('Ticks stay while searching and sorting, and go when the tool changes', async ({ app }) => {
+    await app.start(library());
+    await app.go('All songs');
+    await app.tick('Yellow', 'Hello');
+    await app.page.getByLabel('Search songs').fill('hello');
+    await expect(app.page.getByTestId('selected')).toHaveText('1 of 1 selected');
+    await app.page.getByLabel('Search songs').fill('');
+    await expect(app.page.getByTestId('selected')).toHaveText('2 of 7 selected');
+    await app.button('Select all').click();
+    await expect(app.page.getByTestId('selected')).toHaveText('7 of 7 selected');
+    await app.button('7 selected, clear').click();
+    await expect(app.selectionBar).toHaveCount(0);
+    await app.tick('Yellow');
+    await app.go('Arabic songs');
+    await expect(app.selectionBar).toHaveCount(0);
+});
+
+test('A library of thousands of songs loads, and shows its list in parts', async ({ app }) => {
+    await app.start(library({
+        liked: songs(1500, 'Liked', 'Coldplay'),
+        playlists: { Big: songs(2400, 'Big', 'Fairuz'), Small: songs(20, 'Small', 'Adele') }
+    }));
+    await app.go('All songs');
+    await expect(app.count).toHaveText('3,920');
+    await expect(app.titles).toHaveCount(120);
+    await app.button('Show 250 more').click();
+    await expect(app.titles).toHaveCount(370);
+    await app.go('Arabic songs');
+    await expect(app.count).toHaveText('2,400');
+    await app.button('Select all').click();
+    await expect(app.page.getByTestId('selected')).toHaveText('2,400 of 2,400 selected');
+});

@@ -1,20 +1,20 @@
-# 🏗️ System Architecture — Spotify Toolkit 2.0
+# 🏗️ System Architecture — Spotify Toolkit 3.0
 
-**Last Updated:** November 14, 2026  
+**Last Updated:** December 24, 2026  
 **Live Deployment:** [https://toolify.ddns.net](https://toolify.ddns.net)
 
 ---
 
 ## 1. High-Level System Topology
 
-Spotify Toolkit 2.0 follows a **Stateless Hybrid Client-Server Architecture**:
-1. **Express OAuth & Token Broker (`server/`):** Handles Spotify OAuth 2.0 Authorization Code exchange (`/login`, `/callback`), CSRF state validation, and stateless token refresh (`/refresh_token`) using server-side client secrets. Zero user data or tokens are persisted on disk.
-2. **React 18 + Vite Obsidian Workspace (`client/`):** Communicates directly with `https://api.spotify.com/v1/*` using the user's bearer token, executing all multi-playlist caching, Arabic 3-pass detection, fuzzy duplicate clustering, playlist set-math, and dead-track replacement in memory.
+Spotify Toolkit 3.0 follows a **Stateless Hybrid Client-Server Architecture**:
+1. **Express OAuth & Token Broker (`server/`):** Handles Spotify OAuth 2.0 Authorization Code exchange (`/login`, `/callback`), CSRF state validation, an HttpOnly session cookie that holds the refresh token, short-lived access tokens issued from that cookie (`POST /api/auth/session`), and logout (`POST /api/auth/logout`). The browser keeps the access token in memory only. Zero user data or tokens are persisted on disk.
+2. **React 18 + Vite Client (`client/`):** Communicates directly with `https://api.spotify.com/v1/*` using the user's bearer token, executing all multi-playlist caching, Arabic detection, duplicate clustering, playlist set-math, and dead-track replacement in memory.
 
 ```mermaid
 flowchart LR
     subgraph Browser["Client Browser (React 18 + Vite)"]
-        UI["Obsidian v2.0 Workspace\n(App.jsx)"]
+        UI["App.jsx, hooks/ and components/"]
         PF["ProviderFactory\n(Strategy Pattern)"]
         SS["spotify.service.js\n(Retry + 401 Auto-Refresh)"]
         DOM["Domain Services\nArabicDetector • DuplicateDetector\nanalysis.utils • ExcelExporter"]
@@ -26,7 +26,7 @@ flowchart LR
     subgraph VM["Oracle Cloud Ubuntu VM (toolify.ddns.net)"]
         NGX["Nginx Reverse Proxy & Static Server\n(Port 443 SSL / Let's Encrypt)"]
         PM2["Express Auth Server (PM2)\n(127.0.0.1:8888)"]
-        NGX -->|"/login, /callback,\n/refresh_token, /health"| PM2
+        NGX -->|"/login, /callback,\n/api/auth/*, /health"| PM2
         NGX -->|"Static Assets\n(client/dist)"| Browser
     end
 
@@ -35,7 +35,7 @@ flowchart LR
         WEBAPI["api.spotify.com/v1\n(Playlists, Tracks, Artists, Search, Top)"]
     end
 
-    Browser -->|"/login, /refresh_token"| NGX
+    Browser -->|"/login, /api/auth/*"| NGX
     PM2 -->|"Client ID + Secret"| ACCOUNTS
     SS -->|"Bearer Token (Direct HTTPS)"| WEBAPI
 ```
@@ -44,106 +44,112 @@ flowchart LR
 
 ## 2. Frontend Domain & Service Architecture (`client/src/`)
 
-The frontend is structured around **SOLID & Clean Code** principles, separating UI orchestration (`App.jsx`) from pure, unit-tested domain models and services:
+`App.jsx` decides what is shown and connects the parts. The hooks hold state and run requests, the components only draw what they are given, and the services are plain functions with unit tests.
 
 ```
 client/src/
-├── models/
-│   ├── Track.js                  # Normalized Track entity, composite selection keys & fingerprints
-│   └── Playlist.js               # PlaylistModel (Liked Songs virtual playlist, Combined scope, edit guards)
-├── providers/
-│   └── ProviderFactory.js        # Strategy pattern wrapping spotifyService operations
+├── App.jsx                       # The open tool, filters, ticks and dialogs
+├── components/
+│   ├── Sidebar.jsx, PhoneTabs.jsx        # The menu: tools, playlists, account. Tabs on phones
+│   ├── HomePage, SmartPage, ComparePanel, TopTracksPanel, InsightsPanel, OptionsPanel
+│   ├── Ranking, RankChange       # Top artists and genres, and what moved
+│   ├── SongToolbar, SongList, SongRow, SelectionBar   # The list, and what to do with ticked songs
+│   ├── Button, SegmentedControl, Modal, BarList       # Building blocks
+│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct
+├── hooks/
+│   ├── useLibrary.js             # Login, profile and the list of playlists
+│   ├── useTrackStore.js          # The songs of every playlist loaded so far, and what is missing
+│   ├── useSongViews.js           # The lists and counts that the screens show
+│   ├── useTicks.js               # Which songs are ticked
+│   ├── useArtistGenres.js        # Genres by artist id
+│   ├── usePlaylistActions.js     # Runs one change at a time, reports the result and offers Undo
+│   ├── useSmartPlaylists.js      # The rules of smart playlists
+│   ├── useReplacementSearch.js   # Playable versions of unavailable songs
+│   ├── useTopTracks.js           # Top songs, artists and genres, and recently played
+│   ├── useTheme.js, useIsPhone.js, useDialogFocus.js
+│   └── useCorrections.js, useSavedState.js, useToast.js
 ├── services/
-│   ├── spotify.service.js        # All Spotify Web API endpoints, batching, 429 backoff & 401 refresh
-│   ├── DuplicateDetector.js      # Strict & Fuzzy (±0-5s) duplicate clustering & composite key extraction
-│   ├── ExcelExporter.js          # Builder-pattern .xlsx exporter with HYPERLINK formulas
-│   ├── analysis.utils.js         # Top Artists, Decade Timeline, Genre Family Splitter, Compare A/B & 3-Tier Replacement Matcher
-│   └── filters/
-│       ├── ArabicDetector.js     # 2-Pass / 3-Tier Arabic Script, Franco Keyword, Known Artist & Spotify Genre engine
-│       └── TrackSpecifications.js# Specification Pattern (AND/OR composite filter engine)
-├── config/
-│   └── analysisRegistry.js       # Open/Closed module registry
-├── utils/
-│   ├── formatters.js             # Duration, date, and release-year formatters
-│   └── logger.js                 # Token-redacting 100-entry ring-buffer client logger
-└── App.jsx                       # Unified Obsidian v2.0 5-Workflow Workspace
+│   ├── auth.service.js           # The access token, in memory only, and its renewal
+│   ├── spotify.service.js        # All Spotify requests, with waiting, retries and time limits
+│   ├── playlistChanges.js        # Remove, Replace, Add, Move, Create and Undo: re-read, back up, write, verify
+│   ├── songCache.js              # Songs and genres of the last visit, in IndexedDB
+│   ├── topCharts.js              # Genre ranking, and what moved since the last visit
+│   ├── playlistOrder.js          # Sorting and shuffling. Save this order only ever moves songs
+│   ├── playlistBackups.js        # Backups in the browser, grouped by change, and as a file
+│   ├── changePlans.js            # What the Remove and Replace dialogs show, and then run
+│   ├── smartPlaylists.js         # Rules, and which new songs fit them
+│   ├── trackViews.js             # Merging copies, marking Arabic songs, unsorted songs, filtering and sorting
+│   ├── filters/ArabicDetector.js # Whether a song is Arabic, and why
+│   ├── arabicCorrections.js      # What the user said about songs and artists
+│   ├── genres.js                 # Genre names to genre families
+│   ├── DuplicateDetector.js      # Duplicates, and which copy to keep
+│   ├── analysis.utils.js         # Top artists, decades, genre groups, compare, replacement matching
+│   ├── ExcelExporter.js          # .xlsx files. The Excel library loads only when it is needed
+│   └── scanStatus.js             # The text and percentage of the loading bar
+├── styles/                       # tokens (colors, light and dark), base, layout, components
+├── providers/ProviderFactory.js  # The Spotify functions the app uses, and link parsing
+├── config/                       # Tools, and the settings that the browser remembers
+├── models/Playlist.js            # Liked Songs as a playlist, and who can edit what
+└── utils/                        # Dates and durations, comparing titles, downloads, log
 ```
+
+**Look:** every color is a variable in `styles/tokens.css`, once for dark and once for light. `index.html` sets the look before the first paint, and `useTheme.js` keeps it up to date. The fonts are part of the build, so nothing is loaded from other sites.
+
+**What the browser stores** (localStorage): options (`toolkit_options`), the look (`toolkit_theme`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`) corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). The songs of the last visit are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
 
 ---
 
 ## 3. Core Engine Workflows & Algorithms
 
-### 3.1 Two-Pass Progressive Library Loading & Genre Enrichment
-To prevent the progress bar from stalling at `0%` or `100%` when scanning `3,900+` tracks across `15+` playlists, library analysis is split into two proportional phases (`0% → 75%` and `75% → 100%`):
+### 3.1 Loading the Library
+Playlists load one after another, each with 5 requests at a time, and the list fills while they load. After the last playlist, the genres of artists that could change a result are looked up (50 per request).
 
-```mermaid
-sequenceDiagram
-    participant U as User / UI
-    participant C as tracksCacheRef & artistGenresCacheRef
-    participant S as spotify.service.js
-    participant API as Spotify Web API
-
-    U->>C: Select Playlist / 🔥 All Songs (Combined)
-    alt Playlists already cached
-        C-->>U: Instant 0ms render from tracksCacheRef
-    else Uncached playlists exist
-        loop Pass 1 (0% -> 75%): Parallel Batches of 4 Playlists
-            S->>API: GET /v1/playlists/{id}/tracks (100/page) or /v1/me/tracks (50/page)
-            API-->>S: Track pages
-            S-->>C: Store in tracksCacheRef & stream live to UI
-            S-->>U: Update Pass 1 Progress (0% -> 75%)
-        end
-    end
-    loop Pass 2 (75% -> 100%): Artist Genre Batches (50 IDs/request)
-        S->>API: GET /v1/artists?ids=id1,id2,... (50 per batch)
-        API-->>S: Artist objects with genres[]
-        S-->>C: Cache in artistGenresCacheRef
-        S-->>U: Update Pass 2 Progress (75% -> 100%) & re-score Arabic + Genre Splitter
-    end
-    U->>U: Hide progress visualizer immediately
-```
+- A page that fails is counted as missing. The app names the playlist, says how many songs are missing, and offers to try again. It does not compare or save the order of such a playlist.
+- Playlists made by others that Spotify does not let the app read (403 or 404) are named in a separate note.
+- Switching to a playlist that is already loaded is instant. **Refresh** forgets everything and loads again.
+- **The next visit** loads only what changed (`songCache.js`). Spotify gives a playlist a new `snapshot_id` with every change, so a playlist with the same `snapshot_id` and total comes from the browser. Liked Songs has no `snapshot_id`: a new song goes to the first page and removing one changes the total, so if both are the same, the rest is not loaded. A playlist is forgotten when the app changes it, songs are kept for at most a week, and incomplete playlists are never kept. Changes to playlists do not rely on this: they always read the playlist from Spotify first.
+- Requests wait as long as Spotify asks (`429`), up to a minute. Reads are repeated after a lost connection or server error. A `POST` is never sent twice, because it could add songs twice.
+- When the access token expires during a long job, it is renewed once for all requests. If the login itself has ended, the app stops and returns to the login screen.
 
 ---
 
 ### 3.2 🌙 Arabic Detection Pipeline (`ArabicDetector.js`)
-Each track is evaluated by `ArabicDetector.detectTrack(item, { strictMode, artistGenres })`:
-1. **Track Title Check:**
-   - **Arabic Script (`/[\u0600-\u06FF]/`):** e.g., `"البخت"` $\rightarrow$ `"Arabic Script in Title"`.
-   - **Franco-Arabic / Cultural Keyword (`\b` word boundary):** e.g., `"Habibi"`, `"Mahraganat"`, `"Tarab"` $\rightarrow$ `"Keyword: Habibi (Title)"`.
-   - **Known Artist in Title:** e.g., `"3abali (feat. Samer Doumet)"` $\rightarrow$ `"Artist Match: samer (in Title)"`.
-2. **Artist Array Check:**
-   - **Strict Exact-Match Artists:** Disambiguates names like `"Ruby"`, `"Muslim"`, `"Nour"`, `"Sandy"` by requiring an exact case-insensitive artist name match.
-   - **Broad Curated Arabic Artists:** Matches `80+` MENA artists (`"Amr Diab"`, `"Cairokee"`, `"Fairuz"`, `"Wegz"`, `"Marwan Pablo"`, etc.).
-   - **Arabic Script / Keyword in Artist Name:** Checked only when `strictMode === false`.
-3. **Album Name Check:** Checks Arabic script and cultural keywords in `album.name` when `strictMode === false`.
-4. **Pass 2 — Spotify Artist Genres (`detectByGenres`):** When `strictMode === false`, checks the track's credited artists against `ARABIC_GENRE_KEYWORDS` (`egyptian pop`, `arab pop`, `mahraganat`, `khaleeji`, `levantine`, `shaabi`, etc.).
+`ArabicDetector.detectTrack(item, { strictMode, genreMap })` returns the reason, or `null`. The user's own corrections come first (`markArabic` in `trackViews.js`). Then, in this order:
+1. **Title:** Arabic letters, an Arabic word in Latin letters, or a known artist's full name.
+2. **Artists:** a known artist, or a name that is common among Arabic artists. Names that artists elsewhere also use (`Ruby`, `Mohammed`) do not count when Spotify's genres for the artist are all from elsewhere. Outside strict mode also Arabic letters in the name.
+3. **Album** (not in strict mode): Arabic letters, words or known artists.
+4. **Genres** (not in strict mode): an Arabic genre of any of the artists, matched by whole words.
+5. **Two weak signs** (not in strict mode): words that other languages use too, such as `Zaman` and `Shams`.
+
+Titles with letters that only Persian, Urdu or Kurdish use are not counted as Arabic script, unless their spelling is Arabic.
 
 ---
 
-### 3.3 🧹 Playable-First Duplicate Clustering (`DuplicateDetector.js` + `App.jsx`)
+### 3.3 🧹 Playable-First Duplicate Clustering (`DuplicateDetector.js`)
 1. **Clustering (`DuplicateDetector.clusterTracks`):**
    - **Scope Partitioning:** In `per` mode (default), tracks are partitioned by `sourcePlaylist.id` so duplicates are only grouped within the same playlist. In `cross` mode, all tracks in the active scope share a single bucket namespace.
    - **Strict vs. Fuzzy Matching:**
-     - `strict`: Groups by exact normalized `title|primaryArtist|durationMs` or identical `track.id`.
-     - `fuzzy`: Strips edition suffixes (`Remastered`, `Radio Edit`, `feat.`, etc.), groups by `normalizedTitle|normalizedPrimaryArtist`, and merges sub-clusters whose durations are within `±durationTolerance` seconds (default `±2s`).
-2. **Playable-First Keep Tie-Breaker (`App.jsx`):**
-   - Before applying `Oldest`, `Newest`, or `Popular`, the comparator checks `isTrackUnplayableOrLocal(a) !== isTrackUnplayableOrLocal(b)`.
+     - `strict`: Groups by identical `track.id`.
+     - `fuzzy`: Strips edition suffixes (`Remastered`, `Radio Edit`, `feat.`, etc.), groups by `normalizedTitle|normalizedPrimaryArtist`, and merges sub-clusters whose durations are within `±durationTolerance` seconds (default `±2s`). Live versions and remixes keep their own title, and so do remasters, with their year, when `remastersMatch` is off.
+     - Local files are left out, because Spotify does not let apps remove them.
+2. **Playable-First Keep Tie-Breaker:**
+   - Before applying `oldest`, `newest`, `popular` or `original` (the earliest release that is not a remaster), the comparator checks `isTrackUnplayableOrLocal(a) !== isTrackUnplayableOrLocal(b)`.
    - Any playable copy automatically sorts ahead of any locked/unplayable copy, guaranteeing the working version is marked **`KEEP`** and the broken/delisted version is marked **`REMOVE`**.
 3. **Occurrence-Safe Deletion:**
-   - When deleting duplicates from a playlist where the `KEEP` and `REMOVE` copies share the exact same Spotify URI, the client records `keepItemByPlaylistUri` and re-inserts the preserved copy if Spotify's URI deletion removes all occurrences.
+   - When deleting duplicates from a playlist where the `KEEP` and `REMOVE` copies share the exact same Spotify URI, `playlistChanges.js` adds the preserved copies back after each delete request and moves them to their old position. A backup is saved first (`playlistBackups.js`).
 
 ---
 
-### 3.4 🔄 3-Stage Unavailable / Locked Track Replacement Engine (`analysis.utils.js` + `App.jsx`)
+### 3.4 🔄 3-Stage Unavailable / Locked Track Replacement Engine (`analysis.utils.js` + `useReplacementSearch.js`)
 
-When Spotify regional licensing or distributor re-uploads cause a track to become locked (`is_playable === false` or `available_markets: []`), the toolkit locates and swaps in the working version using a 3-stage pipeline:
+When Spotify regional licensing or distributor re-uploads cause a track to become locked (`is_playable === false`; songs with an empty `available_markets` list are checked with `fetchPlayability` first, because Spotify may play another copy), the toolkit locates and swaps in the working version using a 3-stage pipeline:
 
 ```mermaid
 flowchart TD
     DEAD["🔒 Locked / Unavailable Track\n(isTrackUnplayableOrLocal === true)"]
-    S1["Stage 1: Local Library Cross-Match (0 API Calls)\nScan all playable tracks in tracksCacheRef"]
+    S1["Stage 1: Local Library Cross-Match (0 API Calls)\nScan all playable songs loaded so far"]
     S2["Stage 2: Spotify ISRC Master Search\nGET /v1/search?type=track&market=from_token&q=isrc:{isrc}"]
-    S3["Stage 3: Fuzzy Title + Artist + Duration (±3s) Search\nGET /v1/search?type=track&market=from_token&q=track:... artist:..."]
+    S3["Stage 3: Fuzzy Title + Artist + Duration (±3s) Search\nGET /v1/search?type=track&market=from_token&q=title artists"]
     MATCH["findBestPlayableReplacement()\nTier 3: Exact ISRC • Tier 2: Title+Artist ±3s • Tier 1: Shared Artist ±5s"]
     SWAP["⚡ 1-Click Replace\n1. Add new playable URI to Playlist / Liked Songs\n2. Remove dead URI from Playlist / Liked Songs"]
 
@@ -156,6 +162,19 @@ flowchart TD
     MATCH --> SWAP
 ```
 
+### 3.5 ↩️ Moving, and Undoing a Change (`playlistChanges.js` + `playlistBackups.js`)
+- **Move** adds the songs to the new playlist first, reads it again, and only then takes them out of the old ones. If they did not all arrive, nothing is removed.
+- **Undo:** a backup holds the songs a playlist had, and those the change was about to add. The backups of one change share a `changeId` and are undone together, the last one first. It stops when songs are missing, so undoing half of a move never loses a song. Songs added by the user in the meantime stay, at the end.
+
+### 3.6 🔀 Sorting and Shuffling (`playlistOrder.js`)
+Every order is a `sortBy` name, and a shuffle is one with a random part, such as `shuffle:k3x9`. The place of a song follows from that name and its URI, so the list on the screen and the playlist that is saved have the same order. Saving uses only move requests, which keep the date each song was added. Songs that are already in the right relative order are not moved. A long playlist can need one request per song, so the button shows how far it is.
+
+### 3.7 🏆 Rankings (`topCharts.js`)
+Spotify sends only the order of the top 50 songs and artists. Genres are ranked by the places of their artists. The browser remembers the last ranking of an earlier day for each list, and the arrows compare with that one.
+
+### 3.8 🪄 Smart Playlists (`smartPlaylists.js`)
+A smart playlist is a normal playlist on Spotify, with a rule that the browser remembers: the tool, its filters and the playlists it looked at. New songs are those that fit the rule, are not in the playlist, and were never added by the rule before, so that a song the user took out does not come back.
+
 ---
 
 ## 4. Production Deployment Architecture (`https://toolify.ddns.net`)
@@ -165,6 +184,7 @@ flowchart TD
 | **Compute Instance** | Oracle Cloud `VM.Standard.E2.1.Micro` (`ubuntu@152.67.91.217`, Ubuntu 20.04, 1 GB RAM + 2 GB `/swapfile`) |
 | **TLS & Reverse Proxy** | Nginx (`/etc/nginx/sites-available/toolify`) with Let's Encrypt Certbot SSL (`toolify.ddns.net`) |
 | **Static Frontend (`Option A`)** | Nginx serves `/home/ubuntu/spotifytoolkit/client/dist` directly with `try_files $uri $uri/ /index.html` |
-| **Backend Proxy Routes** | Nginx proxies `/login`, `/callback`, `/api/auth/*`, `/refresh_token`, and `/health` to `http://127.0.0.1:8888` |
+| **Backend Proxy Routes** | Nginx proxies `/login`, `/callback`, `/api/auth/*`, and `/health` to `http://127.0.0.1:8888` |
+| **Login Hostnames** | `REDIRECT_URI` and `FRONTEND_URI` must use the same hostname, because the login cookies are set and read on it |
 | **Process Manager** | PM2 (`spotify-toolkit`) running `server/index.js` (`PORT=8888`, `HOST=127.0.0.1`, `USE_HTTPS=false`) |
-| **Automated Verification** | 16 Node test suites (`5` server suites in `server/tests/server.test.js` + `11` client suites in `client/tests/toolkit.test.js`) |
+| **Automated Verification** | `npm test` runs the server tests (`server/tests`) and client tests (`client/tests`). `npm run test:screens` uses every screen in a real browser against a fake Spotify (`e2e/`). `npm run lint` in `client` checks the code style |

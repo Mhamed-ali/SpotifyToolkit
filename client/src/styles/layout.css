@@ -1,0 +1,349 @@
+/* The menu beside the page. At 860px and below, the menu slides over it and the tabs appear. */
+.app {
+    display: grid;
+    grid-template-columns: 276px minmax(0, 1fr);
+    min-height: 100dvh;
+    --bottom: 24px;
+}
+
+.sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: 18px 12px 12px;
+    background: var(--side);
+    border-inline-end: 1px solid var(--line);
+}
+
+.sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px 14px;
+}
+
+.logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 18px/1 var(--font-title);
+    letter-spacing: -0.01em;
+}
+
+/* One look for everything that can be chosen in the menu */
+.tools button,
+.playlist-rows button,
+.account-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-small);
+}
+
+.tools svg,
+.playlist-rows svg {
+    flex: none;
+    color: var(--muted);
+}
+
+.tools button:hover:not([aria-current]),
+.playlist-rows button:hover:not([aria-pressed='true']),
+.account-row:hover {
+    background: var(--hover);
+}
+
+.tools [aria-current],
+.playlist-rows [aria-pressed='true'] {
+    background: var(--accent-soft);
+    font-weight: 600;
+}
+
+.tools [aria-current] svg,
+.playlist-rows [aria-pressed='true'] svg {
+    color: var(--accent);
+}
+
+.tool-count {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.playlists {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+
+.playlists-head {
+    display: flex;
+    align-items: center;
+    padding-inline-start: 10px;
+}
+
+.playlists-head h2 {
+    flex: 1;
+    font-size: 14px;
+}
+
+.playlists > input {
+    min-height: 36px;
+    margin: 6px 4px 8px;
+}
+
+.playlist-rows {
+    flex: 1;
+    min-height: 90px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+}
+
+.playlist-rows > p {
+    padding: 8px 10px;
+}
+
+.playlist-rows .note {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.playlist-rows .warn { color: var(--warn); }
+
+.tick {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--line-strong);
+    border-radius: 4px;
+}
+
+.tick.on {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: inset 0 0 0 2.5px var(--side);
+}
+
+.account {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+}
+
+.account-row { min-height: 44px; }
+
+.account-menu {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 8px;
+}
+
+.account-menu .button { justify-content: flex-start; }
+
+.account-look {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 4px 14px;
+}
+
+.avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    object-fit: cover;
+}
+
+/* The page */
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 34px 40px calc(var(--bottom) + 48px);
+}
+
+.has-selection { --bottom: 90px; }
+.has-player { --bottom: 116px; }
+.has-selection.has-player { --bottom: 176px; }
+
+.page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px 24px;
+}
+
+.page-head h1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    overflow-wrap: anywhere;
+}
+
+.count {
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.page-text {
+    max-width: 68ch;
+    margin-top: 4px;
+    color: var(--muted);
+}
+
+.page-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.scope {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    min-height: 40px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* The bars that stay at the bottom */
+.selection-bar,
+.toast,
+.player {
+    position: fixed;
+    z-index: 20;
+    inset-inline: calc(276px + 16px) 16px;
+    width: fit-content;
+    max-width: calc(100vw - 276px - 32px);
+    margin: 0 auto;
+}
+
+.selection-bar { bottom: 20px; }
+.player { bottom: 20px; }
+.has-selection .player { bottom: 84px; }
+.toast { bottom: 24px; z-index: 50; }
+.has-selection .toast { bottom: 88px; }
+.has-player .toast { bottom: 116px; }
+.has-selection.has-player .toast { bottom: 176px; }
+
+@media (max-width: 860px) {
+    .app {
+        display: block;
+        --bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom));
+    }
+
+    .has-selection { --bottom: calc(var(--tabs-height) + 72px); }
+    .has-player { --bottom: calc(var(--tabs-height) + 96px); }
+    .has-selection.has-player { --bottom: calc(var(--tabs-height) + 164px); }
+
+    input[type='text'],
+    input[type='search'],
+    select {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    h1 { font-size: 25px; }
+
+    .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 40;
+        width: min(330px, 88vw);
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease-out, visibility 0.2s;
+        overflow-y: auto;
+    }
+
+    .sidebar.open {
+        visibility: visible;
+        transform: none;
+        box-shadow: var(--shadow);
+    }
+
+    .tools button,
+    .playlist-rows button {
+        min-height: 44px;
+    }
+
+    .playlists { flex: none; }
+    .playlists > input { min-height: 44px; }
+
+    .playlist-rows {
+        flex: none;
+        max-height: 46dvh;
+    }
+
+    .page {
+        gap: 14px;
+        padding: 18px 16px calc(var(--bottom) + 24px);
+    }
+
+    .page-head { gap: 6px 12px; }
+    .page-text { display: none; }
+    .page-head > .grow { flex-basis: 100%; }
+    .page-actions, .page-actions .button { flex: 1; }
+
+    .phone-tabs {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 30;
+        display: flex;
+        padding-bottom: env(safe-area-inset-bottom);
+        background: var(--side);
+        border-top: 1px solid var(--line);
+    }
+
+    .phone-tabs button {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 0;
+        height: var(--tabs-height);
+        font-size: 11.5px;
+        color: var(--muted);
+    }
+
+    .phone-tabs [aria-current] {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    .selection-bar,
+    .toast,
+    .player {
+        inset-inline: 10px;
+        width: auto;
+        max-width: none;
+        margin: 0;
+    }
+
+    .selection-bar { bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 8px); }
+    .player { bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 8px); }
+    .has-selection .player { bottom: calc(var(--tabs-height) + 76px); }
+    .toast, .has-selection .toast, .has-player .toast, .has-selection.has-player .toast { bottom: calc(var(--bottom) + 10px); }
+}

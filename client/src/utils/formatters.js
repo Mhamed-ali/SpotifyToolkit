@@ -9,18 +9,6 @@ export const formatDuration = (ms) => {
     return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
 };
 
-export const formatDurationMinutes = (ms) => {
-    if (!ms || typeof ms !== 'number') return '';
-    return `${(ms / 60000).toFixed(2)}m`;
-};
-
-export const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    const parsed = new Date(dateString);
-    if (Number.isNaN(parsed.getTime())) return '-';
-    return parsed.toLocaleDateString();
-};
-
 export const extractReleaseYear = (dateString) => {
     if (!dateString || typeof dateString !== 'string') return '';
     return dateString.substring(0, 4);

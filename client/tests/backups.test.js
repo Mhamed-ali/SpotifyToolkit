@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { exportBackups, importBackups, listBackups, listChanges, saveBackup } from '../src/services/playlistBackups.js';
+import { memoryStorage } from './helpers.js';
+
+const entry = (n) => ({ action: 'Remove', playlistId: 'p', playlistName: `P${n}`, uris: ['spotify:track:a', null] });
+
+test('Backups: newest first, one list per user, older ones make room, and a full browser is an error', () => {
+    const roomy = memoryStorage();
+    for (let i = 0; i < 45; i++) saveBackup('me', entry(i), roomy);
+    assert.equal(listBackups('me', roomy).length, 40);
+    assert.equal(listBackups('me', roomy)[0].playlistName, 'P44');
+    assert.equal(new Set(listBackups('me', roomy).map(b => b.id)).size, 40);
+    assert.deepEqual(listBackups('other', roomy), []);
+
+    const small = memoryStorage(400);
+    for (let i = 0; i < 5; i++) saveBackup('me', entry(i), small);
+    assert.equal(listBackups('me', small)[0].playlistName, 'P4');
+    assert.throws(() => saveBackup('me', entry(0), memoryStorage(10)), /could not be saved/);
+    assert.throws(() => saveBackup(undefined, entry(0), roomy), /profile/);
+});
+
+test('Changes: backups of one change belong together, in the order they were made', () => {
+    const storage = memoryStorage();
+    saveBackup('me', entry(1), storage); // from a version without changes
+    saveBackup('me', { ...entry(2), action: 'Move', changeId: 'move' }, storage);
+    saveBackup('me', { ...entry(3), action: 'Move', changeId: 'move' }, storage);
+    saveBackup('me', { ...entry(4), changeId: 'other' }, storage);
+
+    const changes = listChanges('me', storage);
+    assert.deepEqual(changes.map(change => change.action), ['Remove', 'Move', 'Remove']);
+    assert.deepEqual(changes.map(change => change.backups.map(b => b.playlistName)), [['P4'], ['P2', 'P3'], ['P1']]);
+    assert.deepEqual(listChanges('other', storage), []);
+});
+
+test('Backup files: move to another browser, and loading one twice adds nothing', () => {
+    const [first, second] = [memoryStorage(), memoryStorage()];
+    saveBackup('me', entry(1), first);
+    saveBackup('me', entry(2), first);
+    const file = exportBackups('me', first);
+
+    assert.deepEqual(importBackups('me', file, second), { added: 2, dropped: 0 });
+    assert.deepEqual(listBackups('me', second), listBackups('me', first));
+    assert.deepEqual(importBackups('me', file, second), { added: 0, dropped: 0 });
+
+    // A backup made here before the change stays, and the newest are first
+    saveBackup('me', entry(3), first);
+    assert.deepEqual(importBackups('me', file, first), { added: 0, dropped: 0 });
+    assert.equal(listBackups('me', first)[0].playlistName, 'P3');
+});
+
+test('Backup files: other files, other accounts and made-up ids are refused, and nothing changes', () => {
+    const storage = memoryStorage();
+    saveBackup('me', entry(1), storage);
+    const before = listBackups('me', storage);
+    const file = JSON.parse(exportBackups('me', storage));
+    const altered = (change) => JSON.stringify({ ...file, backups: [{ ...file.backups[0], id: 'new', ...change }] });
+
+    ['', 'not json', '[]', '{"type":"other","backups":[]}', altered({ playlistId: '../me' }), altered({ uris: 'x' }),
+        altered({ uris: ['https://example.com'] }), altered({ at: 'never' }), altered({ playlistName: { a: 1 } })
+    ].forEach(text => assert.throws(() => importBackups('me', text, storage), /not a backup file/, text));
+    assert.throws(() => importBackups('someone else', JSON.stringify(file), storage), /another Spotify account/);
+    assert.deepEqual(listBackups('me', storage), before);
+});

@@ -1,0 +1,55 @@
+/* The colors, type and sizes of the app. Everything else refers to these. */
+:root {
+    --font-title: 'Alexandria Variable', system-ui, sans-serif;
+    --font-text: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+
+    --radius: 10px;
+    --radius-small: 7px;
+    --tabs-height: 62px;
+    --shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+
+    color-scheme: dark;
+    --bg: #0d1311;
+    --side: #101816;
+    --surface: #161f1c;
+    --hover: #1b2623;
+    --raised: #32423d;
+    --line: #263430;
+    --line-strong: #3a4b46;
+    --text: #edf4f0;
+    --muted: #9fb2aa;
+    --accent: #3fd889;
+    --accent-hover: #63e4a1;
+    --on-accent: #04240f;
+    --accent-soft: #14332a;
+    --danger: #ff8d82;
+    --danger-soft: #3a1d1b;
+    --danger-fill: #c93a30;
+    --warn: #f0b75c;
+    --invert: #edf4f0;
+    --on-invert: #10201a;
+}
+
+:root[data-theme='light'] {
+    color-scheme: light;
+    --bg: #f3f7f4;
+    --side: #eaf1ed;
+    --surface: #ffffff;
+    --hover: #e9f1ec;
+    --raised: #ffffff;
+    --line: #d5e0da;
+    --line-strong: #a9bbb2;
+    --text: #10201a;
+    --muted: #51675d;
+    --accent: #0b7a45;
+    --accent-hover: #086338;
+    --on-accent: #ffffff;
+    --accent-soft: #d9f0e3;
+    --danger: #b3261e;
+    --danger-soft: #fbe6e3;
+    --danger-fill: #b3261e;
+    --warn: #855400;
+    --invert: #10201a;
+    --on-invert: #f3f7f4;
+    --shadow: 0 10px 30px rgb(16 32 26 / 0.16);
+}

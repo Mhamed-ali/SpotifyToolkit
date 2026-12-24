@@ -1,117 +1,51 @@
 import { isTrackUnplayableOrLocal } from './analysis.utils.js';
+import { normalizeRecordingTitle, normalizeText, remasterOf } from '../utils/textMatch.js';
 
-/**
- * Strategy Pattern: Keep-Strategy comparators for deciding which duplicate copy is marked KEEP (index 0).
- */
+/** Which copy of a duplicate song comes first and is kept. */
+const byAddedDate = (direction, missingYear) => (a, b) => {
+    const [dateA, dateB] = [a._addedAtMs || 0, b._addedAtMs || 0];
+    if (dateA !== dateB && dateA > 0 && dateB > 0) return (dateA - dateB) * direction;
+    return ((a._releaseYear || missingYear) - (b._releaseYear || missingYear)) * direction;
+};
+const oldest = byAddedDate(1, 9999);
+
+const isRemaster = (item) => remasterOf(item.track?.name) !== '';
+// Dates can be "1975" or "1975-11-21", and a song without one goes last
+const releaseDateOf = (item) => item.track?.album?.release_date || '9999';
+
+/** The version that came out first. Many remasters carry the date of the original, so they go last. */
+const original = (a, b) =>
+    isRemaster(a) - isRemaster(b) ||
+    releaseDateOf(a).localeCompare(releaseDateOf(b)) ||
+    oldest(a, b);
+
 const KEEP_STRATEGIES = {
-    popular: (a, b) => (b.track?.popularity || 0) - (a.track?.popularity || 0),
-    newest: (a, b) => {
-        const dateA = a._addedAtMs || 0;
-        const dateB = b._addedAtMs || 0;
-        if (dateA !== dateB && dateA > 0 && dateB > 0) {
-            return dateB - dateA;
-        }
-        return (b._releaseYear || 0) - (a._releaseYear || 0);
-    },
-    oldest: (a, b) => {
-        const dateA = a._addedAtMs || 0;
-        const dateB = b._addedAtMs || 0;
-        if (dateA !== dateB && dateA > 0 && dateB > 0) {
-            return dateA - dateB;
-        }
-        return (a._releaseYear || 9999) - (b._releaseYear || 9999);
-    }
+    oldest,
+    newest: byAddedDate(-1, 0),
+    // Spotify may leave popularity out. The oldest copy is kept then.
+    popular: (a, b) => (b.track?.popularity || 0) - (a.track?.popularity || 0) || oldest(a, b),
+    original
 };
 
-/**
- * Single-Responsibility Service for Duplicate Detection, 2-Pass Clustering, & Composite Key Selection.
- * Supports both Strict (exact track ID) and Fuzzy (Unicode-normalized title + artist + duration tolerance)
- * clustering across Per-Playlist ('per' / 'playlist') and Cross-Playlist ('cross' / 'global') scopes.
- */
+/** Titles made of symbols only, such as "+" and "÷", are compared as they are. */
+const titleKey = (title) => normalizeRecordingTitle(title) || String(title).trim().toLowerCase();
+const artistKey = (artist) => normalizeText(artist?.name) || String(artist?.name ?? 'unknown').trim().toLowerCase();
+
 export class DuplicateDetector {
-    static normalizeText(str = '') {
-        return String(str).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-    }
-
-    static getFingerprint(item, matchDuration = false) {
-        const t = item?.track;
-        if (!t || !t.name || !t.artists) return null;
-
-        const primaryArtist = t.artists[0]?.name?.toLowerCase()?.trim() || 'unknown artist';
-        const title = t.name.toLowerCase().replace(/\s+/g, ' ').trim();
-        let key = `${title}|${primaryArtist}`;
-        if (matchDuration) {
-            key += `|${t.duration_ms}`;
-        }
-        return key;
-    }
-
-    static getSelectionKey(item, fallbackPlaylistId = 'SINGLE') {
-        const playlistId = item?.sourcePlaylist?.id || fallbackPlaylistId;
-        const uri = item?.track?.uri || '';
-        return `${playlistId}::${uri}`;
-    }
-
-    static extractUriFromKey(selectionKey) {
-        if (!selectionKey) return '';
-        const parts = String(selectionKey).split('::');
-        return parts.length >= 2 ? parts[1] : selectionKey;
-    }
-
-    static findDuplicatesInList(list = [], matchDuration = false) {
-        const groups = {};
-        list.forEach(item => {
-            const key = DuplicateDetector.getFingerprint(item, matchDuration);
-            if (!key) return;
-            if (!groups[key]) groups[key] = [];
-            groups[key].push(item);
-        });
-        return Object.values(groups).filter(group => group.length > 1);
-    }
-
-    static findDuplicates(tracks = [], { isCombined = false, scope = 'playlist', matchDuration = false } = {}) {
-        if (!tracks || tracks.length === 0) return [];
-
-        let allDupeGroups = [];
-
-        if (isCombined && (scope === 'playlist' || scope === 'per')) {
-            const byPlaylist = tracks.reduce((acc, item) => {
-                const pid = item.sourcePlaylist?.id || 'unknown';
-                if (!acc[pid]) acc[pid] = [];
-                acc[pid].push(item);
-                return acc;
-            }, {});
-
-            Object.values(byPlaylist).forEach(list => {
-                const found = DuplicateDetector.findDuplicatesInList(list, matchDuration);
-                allDupeGroups = [...allDupeGroups, ...found];
-            });
-        } else {
-            allDupeGroups = DuplicateDetector.findDuplicatesInList(tracks, matchDuration);
-        }
-
-        if (isCombined) {
-            allDupeGroups.sort((a, b) => {
-                const pa = a[0]?.sourcePlaylist?.name || '';
-                const pb = b[0]?.sourcePlaylist?.name || '';
-                return pa.localeCompare(pb);
-            });
-        }
-
-        return allDupeGroups;
-    }
-
     /**
-     * 2-Pass Clustering Engine ported from SpotifyToolkit 2.0 (clustering.ts):
-     * - Pass 1 (Strict): Groups tracks by exact track.id (per-playlist or cross-playlist).
-     * - Pass 2 (Fuzzy): Groups Pass 1 blocks by Unicode-normalized title + primary artist
-     *   and merges blocks within `durationTolerance` seconds (0s - 5s).
+     * Groups copies of the same song, within each playlist ('per') or across them ('cross').
+     * - strict: the same Spotify track id.
+     * - fuzzy: also the same title and main artist with a length within `durationTolerance` seconds.
+     *   Editions such as "Remastered 2011" or "(feat. ...)" count as the same title. Live
+     *   versions and remixes do not, nor do remasters when `remastersMatch` is false.
+     * Local files are left out, because Spotify does not let apps remove them.
      */
     static clusterTracks(
         tracks = [],
         {
             matchCriteria = 'fuzzy',
             durationTolerance = 2,
+            remastersMatch = true,
             scope = 'cross'
         } = {}
     ) {
@@ -121,9 +55,9 @@ export class DuplicateDetector {
         const idMap = new Map();
         for (const item of tracks) {
             const t = item?.track;
-            if (!t || !t.name) continue;
+            if (!t || !t.name || t.is_local) continue;
             const pid = item.sourcePlaylist?.id || 'SINGLE';
-            const trackId = t.id || t.uri || 'local-file';
+            const trackId = t.id || t.uri;
             const key = scope === 'per' ? `${pid}::${trackId}` : trackId;
             if (!idMap.has(key)) idMap.set(key, []);
             idMap.get(key).push(item);
@@ -139,14 +73,12 @@ export class DuplicateDetector {
             return strictGroups;
         }
 
-        // PASS 2: Fuzzy Grouping by Unicode-normalized Title + Primary Artist + Duration Tolerance
+        // PASS 2: Group the blocks by title and main artist, then split them by length
         const fuzzyMap = new Map();
         for (const block of idMap.values()) {
             const rep = block[0];
-            const normName = DuplicateDetector.normalizeText(rep.track.name);
-            const normArtist = rep.track.artists?.[0]
-                ? DuplicateDetector.normalizeText(rep.track.artists[0].name)
-                : 'unknown';
+            const normName = titleKey(rep.track.name) + (remastersMatch ? '' : `::${remasterOf(rep.track.name)}`);
+            const normArtist = artistKey(rep.track.artists?.[0]);
             const pid = rep.sourcePlaylist?.id || 'SINGLE';
             const key = scope === 'per' ? `${pid}::${normName}::${normArtist}` : `${normName}::${normArtist}`;
             if (!fuzzyMap.has(key)) fuzzyMap.set(key, []);
@@ -185,11 +117,7 @@ export class DuplicateDetector {
         return finalClusters;
     }
 
-    /**
-     * Decorator + Strategy Pattern:
-     * Sorts a duplicate cluster so that playable copies ALWAYS precede unplayable/locked copies
-     * (Playable-First Rule), then delegates tie-breaking to the selected Keep Strategy ('oldest' | 'newest' | 'popular').
-     */
+    /** Puts the copy to keep first. A playable copy always comes before one that cannot be played. */
     static sortClusterByKeepStrategy(cluster = [], keepStrategy = 'oldest') {
         const strategyComparator = KEEP_STRATEGIES[keepStrategy] || KEEP_STRATEGIES.oldest;
         return [...cluster].sort((a, b) => {
@@ -203,13 +131,14 @@ export class DuplicateDetector {
     }
 
     /**
-     * Evaluates duplicate clusters for a track list and assigns 'KEEP' (1st item) vs 'REMOVE' (remaining items).
+     * Finds the duplicates in a track list and marks one copy of each 'KEEP' and the others 'REMOVE'.
      */
     static resolveDuplicateClusters(
         tracks = [],
         {
             matchCriteria = 'fuzzy',
             durationTolerance = 2,
+            remastersMatch = true,
             scope = 'per',
             keepStrategy = 'oldest'
         } = {}
@@ -217,6 +146,7 @@ export class DuplicateDetector {
         const dupeClusters = DuplicateDetector.clusterTracks(tracks, {
             matchCriteria,
             durationTolerance,
+            remastersMatch,
             scope
         });
 

@@ -1,0 +1,104 @@
+import { splitByGenre } from './analysis.utils.js';
+import { ADDED_OPTIONS, NO_FILTERS, filterTracks, findUnsorted, markArabic, mergeCopies } from './trackViews.js';
+
+/**
+ * Smart playlists: normal playlists on Spotify, with a rule that this browser remembers. The rule
+ * is the view that the user saved: a tool, its filters, and the playlists it looked at.
+ *
+ * A rule is `{ id, playlistId, playlistName, workflow, filters, scope, scopeName, seen, updatedAt }`.
+ * `scope` is a list of playlist ids, or null for the whole library. `seen` holds the ids of all songs
+ * the rule has added, so that a song the user takes out of the playlist does not come back.
+ */
+
+const storageKey = (userId) => `toolkit_smart_${userId}`;
+
+/** The tools whose lists can be saved as a rule. */
+export const SMART_WORKFLOWS = ['songs', 'arabic', 'insights', 'unsorted'];
+
+const isRule = (rule) =>
+    [rule?.id, rule?.playlistId, rule?.playlistName, rule?.scopeName].every(value => typeof value === 'string') &&
+    SMART_WORKFLOWS.includes(rule.workflow) &&
+    (rule.scope === null || Array.isArray(rule.scope)) &&
+    Array.isArray(rule.seen);
+
+/** Entries that are damaged, or that a later version wrote, are left out. */
+export const loadRules = (userId, storage = localStorage) => {
+    try {
+        const saved = JSON.parse(storage.getItem(storageKey(userId)));
+        return Array.isArray(saved)
+            ? saved.filter(isRule).map(rule => ({ ...rule, filters: { ...NO_FILTERS, ...rule.filters } }))
+            : [];
+    } catch {
+        return [];
+    }
+};
+
+/** Throws if the browser cannot save them. */
+export const saveRules = (userId, rules, storage = localStorage) => {
+    storage.setItem(storageKey(userId), JSON.stringify(rules));
+};
+
+const idOf = (item) => item.track.id || item.track.uri;
+
+export const createRule = ({ playlist, workflow, filters, scope, scopeName, items }, now = new Date()) => ({
+    id: playlist.id,
+    playlistId: playlist.id,
+    playlistName: playlist.name,
+    workflow,
+    filters,
+    scope,
+    scopeName,
+    seen: [...new Set(items.map(idOf))],
+    updatedAt: now.toISOString()
+});
+
+/** The rule after `items` were added to its playlist. */
+export const markUpdated = (rule, items, now = new Date()) => ({
+    ...rule,
+    seen: [...new Set([...rule.seen, ...items.map(idOf)])],
+    updatedAt: now.toISOString()
+});
+
+/**
+ * The songs that fit the rule and are not in its playlist yet. `songs` maps playlist ids to their
+ * songs, and `detection` is what markArabic needs.
+ */
+export const findNewSongs = (rule, { songs, detection, canEdit, now }) => {
+    const inPlaylist = new Set((songs[rule.playlistId] || []).map(idOf));
+    const seen = new Set(rule.seen);
+    const sources = Object.entries(songs)
+        .filter(([id]) => id !== rule.playlistId && (rule.scope === null || rule.scope.includes(id)))
+        .flatMap(([, items]) => items);
+
+    const candidates = rule.workflow === 'unsorted' ? findUnsorted(sources, canEdit) : sources;
+    const rows = mergeCopies(markArabic(candidates, detection));
+    const genre = rule.filters.genreId &&
+        splitByGenre(rows, detection.genreMap).find(bucket => bucket.id === rule.filters.genreId);
+
+    return filterTracks(rows, {
+        filters: rule.filters,
+        genreTracks: genre ? genre.tracks : null,
+        isArabicView: rule.workflow === 'arabic',
+        sortBy: 'default',
+        now
+    }).filter(item => !item.track.is_local && !inPlaylist.has(idOf(item)) && !seen.has(idOf(item)));
+};
+
+/** The rule in words, such as "Arabic songs, added this year, from All songs". */
+export const describeRule = ({ workflow, filters, scopeName }, genreName = null) => {
+    const kind = {
+        arabic: filters.arabicView === 'other' ? 'Songs that are not Arabic' : 'Arabic songs',
+        unsorted: 'Liked songs in no playlist'
+    }[workflow] ?? 'Songs';
+    const added = ADDED_OPTIONS.find(option => option.value === filters.added)?.label ?? `Added in ${filters.added}`;
+    return [
+        kind,
+        genreName && `genre ${genreName}`,
+        filters.artist && `by ${filters.artist}`,
+        filters.decade !== null && `from the ${filters.decade}s`,
+        filters.onlyUnavailable && 'unavailable only',
+        filters.search.trim() && `matching "${filters.search.trim()}"`,
+        filters.added !== 'any' && added.charAt(0).toLowerCase() + added.slice(1),
+        workflow !== 'unsorted' && `from ${scopeName}`
+    ].filter(Boolean).join(', ');
+};

@@ -1,0 +1,158 @@
+import { expect, test } from '../support/app.js';
+import { songs } from '../support/fakeSpotify.js';
+import { NOSS, YELLOW, library } from '../support/library.js';
+
+const TOOLS = ['Home', 'All songs', 'Arabic songs', 'Duplicates', 'Unsorted', 'Smart playlists', 'Compare', 'Top songs', 'Insights'];
+
+const tab = (app, name) => app.page.getByRole('navigation', { name: 'Main tools' }).getByRole('button', { name });
+
+test('The tabs and the menu open every tool', async ({ app, page }) => {
+    await app.start(library());
+    await tab(app, 'Arabic').click();
+    await expect(app.heading).toHaveText('Arabic songs3');
+    await tab(app, 'Duplicates').click();
+    await expect(app.heading).toHaveText('Duplicates2');
+    const menu = page.getByRole('complementary', { name: 'Menu' });
+    await expect(menu).toBeHidden();
+    await app.openMenu();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await app.openMenu();
+    await app.button('Close the menu').click();
+    await expect(menu).toBeHidden();
+    await app.go('Unsorted');
+    await expect(menu).toBeHidden();
+    await expect(app.titles).toHaveText(['Kifak Inta']);
+});
+
+test('The playlist name under the title opens the menu to choose another', async ({ app }) => {
+    await app.start(library());
+    await tab(app, 'Arabic').click();
+    await app.button('Everything', { exact: true }).click();
+    await app.playlistRow('Party').click();
+    await expect(app.titles).toHaveText(['Ah W Noss']);
+    await expect(app.button('Party', { exact: true })).toBeVisible();
+});
+
+test('Shuffle a playlist and save it with taps', async ({ app }) => {
+    const mix = songs(20, 'Song', 'Adele');
+    await app.start(library({ playlists: { Mix: mix } }));
+    await app.choosePlaylist('Mix');
+    await app.button('Shuffle', { exact: true }).click();
+    const shown = await app.titles.allTextContents();
+    await app.button('Save this order').click();
+    await expect(app.toast).toContainText('Saved the new order of "Mix" on Spotify.');
+    expect(app.spotify.names('Mix')).toEqual(shown);
+    await app.undo();
+    expect(app.spotify.names('Mix')).toEqual(mix.map(s => s.name));
+});
+
+test('Move and undo with taps', async ({ app }) => {
+    await app.start(library());
+    await app.choosePlaylist('Mix');
+    await app.tick('Nour El Ain');
+    await app.withSelection('Move');
+    await app.choose('Playlist', 'Party (2)');
+    await app.dialog.getByRole('button', { name: 'Move 1 song' }).click();
+    await expect(app.toast).toContainText('Moved 1 song to "Party".');
+    expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss', 'Nour El Ain']);
+    await app.undo();
+    expect(app.spotify.names('Mix')).toEqual(['Nour El Ain', 'Yellow', 'Clocks', 'Yellow']);
+});
+
+test('A smart playlist, made and updated with taps', async ({ app }) => {
+    await app.start(library());
+    await tab(app, 'Arabic').click();
+    await app.button('Save to playlist').click();
+    await app.dialog.getByRole('checkbox', { name: /Keep it up to date/ }).check();
+    await app.dialog.getByRole('button', { name: 'Create playlist' }).click();
+    await expect(app.toast).toContainText('Created "My Arabic songs"');
+    await app.go('Smart playlists');
+    await expect(app.page.getByRole('listitem', { name: 'My Arabic songs' })).toContainText('Up to date');
+});
+
+test('A tap on a chart goes to its songs', async ({ app, page }) => {
+    await app.start(library({ liked: songs(60, 'Song', 'Adele') }));
+    await tab(app, 'Insights').click();
+    await page.getByRole('region', { name: 'Artists' }).getByRole('button', { name: 'Coldplay' }).click();
+    await expect(app.titles).toHaveText(['Yellow', 'Clocks']);
+    await expect(app.titles.first()).toBeInViewport();
+});
+
+test('The last song can be reached above the bars at the bottom', async ({ app, page }) => {
+    await app.start(library({ liked: songs(30, 'Song', 'Adele') }));
+    await app.go('All songs');
+    await app.tick('Song 1');
+    await app.button('Play Song 1', { exact: true }).click();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const last = await app.titles.last().boundingBox();
+    const player = await page.locator('.player').boundingBox();
+    const bar = await app.selectionBar.boundingBox();
+    expect(last.y + last.height).toBeLessThan(player.y);
+    expect(player.y + player.height).toBeLessThanOrEqual(bar.y);
+    expect(bar.y + bar.height).toBeLessThanOrEqual((await tab(app, 'Home').boundingBox()).y);
+});
+
+for (const [colorScheme, width] of [['light', 390], ['light', 330], ['dark', 390], ['dark', 330]]) {
+    test(`Every tool fits and is readable in ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: 700 });
+        await app.start(library({
+            playlists: {
+                Mix: [YELLOW, YELLOW, NOSS],
+                'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW]
+            }
+        }));
+        for (const tool of TOOLS) {
+            await app.go(tool);
+            await app.expectGoodLayout(tool);
+        }
+        await app.openMenu();
+        await app.expectGoodLayout('the menu');
+        await page.keyboard.press('Escape');
+        await app.choosePlaylist(/^A playlist with a name/);
+        await app.expectGoodLayout('a long title');
+        await app.tick('Yellow');
+        await app.withSelection('Move');
+        await app.expectGoodLayout('the move dialog');
+    });
+
+    test(`Options, rankings and a shuffled playlist are readable in ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: 700 });
+        await app.start(library());
+        await app.go('Duplicates');
+        await page.getByText('How duplicates are found').click();
+        await app.expectGoodLayout('the options for duplicates');
+        await app.go('Top songs');
+        for (const view of ['Artists', 'Genres']) {
+            await app.button(view, { exact: true }).click();
+            await app.expectGoodLayout(`top ${view}`);
+        }
+        await app.choosePlaylist('Mix');
+        await app.button('Shuffle', { exact: true }).click();
+        await app.expectGoodLayout('a shuffled playlist');
+    });
+}
+
+test('Everything that can be tapped is big enough for a finger', async ({ app, page }) => {
+    await app.start(library());
+    const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary')]
+        .filter(el => el.checkVisibility({ visibilityProperty: true }))
+        // A tick box is as big as its row or label
+        .filter(el => !(el.matches('input') && el.closest('.song, label')))
+        .map(el => ({ name: el.getAttribute('aria-label') ?? el.textContent.trim(), box: el.getBoundingClientRect() }))
+        .filter(({ box }) => box.height < 40 || box.width < 40)
+        .map(({ name, box }) => `${name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
+    for (const tool of TOOLS) {
+        await app.go(tool);
+        if (tool === 'Duplicates') await page.getByText('How duplicates are found').click();
+        expect(await small(), tool).toEqual([]);
+        if (tool !== 'Top songs') continue;
+        await app.button('Artists', { exact: true }).click();
+        expect(await small(), 'Top artists').toEqual([]);
+    }
+    await app.openSettings();
+    expect(await small(), 'the menu').toEqual([]);
+});

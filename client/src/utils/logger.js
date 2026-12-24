@@ -1,69 +1,29 @@
 /**
- * Frontend Structured Logger (Facade Pattern).
- * - Gates verbose logs (debug, info, warn) behind development mode or localStorage flag (`debug_logs`).
- * - Redacts OAuth tokens from logged strings/metadata.
- * - Maintains an in-memory ring buffer of the last 100 log entries for diagnostics.
+ * Console logging with a time and scope. Details below "error" appear only in development, or when
+ * `debug_logs` is set to "true" in localStorage. Tokens are never written.
  */
 
-const MAX_BUFFER_SIZE = 100;
-const logRingBuffer = [];
-
-const isVerboseEnabled = () => {
+const isVerbose = () => {
     try {
         return Boolean(import.meta.env?.DEV) || localStorage.getItem('debug_logs') === 'true';
     } catch {
-        return true;
+        return false;
     }
 };
 
-const sanitizeText = (input) => {
-    if (typeof input !== 'string') return input;
-    return input
-        .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1[REDACTED]')
-        .replace(/([?&](?:access_token|refresh_token)=)[^&\s]+/gi, '$1[REDACTED]');
+const hideTokens = (text) => String(text)
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, '$1[REDACTED]')
+    .replace(/([?&](?:access_token|refresh_token)=)[^&\s]+/gi, '$1[REDACTED]');
+
+const write = (level, scope, message, details) => {
+    const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] [${scope}] ${hideTokens(message)}`;
+    if (isVerbose()) console[level](line, details ?? '');
+    else if (level === 'error') console.error(line, hideTokens(details?.message ?? ''));
 };
 
-const recordEntry = (level, scope, message, meta) => {
-    const entry = {
-        timestamp: new Date().toISOString(),
-        level,
-        scope,
-        message: sanitizeText(String(message)),
-        meta: meta instanceof Error ? { message: meta.message, status: meta.status } : meta
-    };
-    logRingBuffer.push(entry);
-    if (logRingBuffer.length > MAX_BUFFER_SIZE) {
-        logRingBuffer.shift();
-    }
-    return entry;
-};
-
-export const getRecentClientLogs = () => [...logRingBuffer];
-
-export const createClientLogger = (scope = 'App') => ({
-    debug(message, meta) {
-        const entry = recordEntry('DEBUG', scope, message, meta);
-        if (isVerboseEnabled()) {
-            console.debug(`[${entry.timestamp}] [DEBUG] [${scope}] ${entry.message}`, meta ?? '');
-        }
-    },
-    info(message, meta) {
-        const entry = recordEntry('INFO', scope, message, meta);
-        if (isVerboseEnabled()) {
-            console.info(`[${entry.timestamp}] [INFO] [${scope}] ${entry.message}`, meta ?? '');
-        }
-    },
-    warn(message, meta) {
-        const entry = recordEntry('WARN', scope, message, meta);
-        if (isVerboseEnabled()) {
-            console.warn(`[${entry.timestamp}] [WARN] [${scope}] ${entry.message}`, meta ?? '');
-        }
-    },
-    error(message, err) {
-        const entry = recordEntry('ERROR', scope, message, err);
-        console.error(
-            `[${entry.timestamp}] [ERROR] [${scope}] ${entry.message}`,
-            isVerboseEnabled() ? (err ?? '') : (err?.message || '')
-        );
-    }
+export const createClientLogger = (scope) => ({
+    debug: (message, details) => write('debug', scope, message, details),
+    info: (message, details) => write('info', scope, message, details),
+    warn: (message, details) => write('warn', scope, message, details),
+    error: (message, details) => write('error', scope, message, details)
 });

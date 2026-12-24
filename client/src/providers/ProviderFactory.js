@@ -1,50 +1,24 @@
 import * as spotifyService from '../services/spotify.service.js';
 
-/**
- * Strategy + Factory Pattern for Music Streaming Providers (Dependency Inversion & Open/Closed).
- */
-
-export const PROVIDERS = {
+const PROVIDERS = {
     SPOTIFY: 'spotify'
 };
 
+const PLAYLIST_ID = /^[A-Za-z0-9]{22}$/;
+// Any link or URI with "playlist" and an id: with or without https, a language, a user or "embed"
+const PLAYLIST_LINK = /(?:^|[/:])playlist[/:]([A-Za-z0-9]{22})(?![A-Za-z0-9])/;
+
 const spotifyProvider = {
+    ...spotifyService,
     id: PROVIDERS.SPOTIFY,
     displayName: 'Spotify',
-    accentColor: '#1db954',
     supportsWrite: true,
-    loginPath: '/login',
 
-    fetchProfile: spotifyService.fetchProfile,
-    fetchUserPlaylists: spotifyService.fetchUserPlaylists,
-    fetchSavedTracks: spotifyService.fetchSavedTracks,
-    fetchPlaylist: spotifyService.fetchPlaylist,
-    fetchPlaylistTracks: spotifyService.fetchPlaylistTracks,
-    fetchRemainingTracks: spotifyService.fetchRemainingTracks,
-    fetchAllTracksForPlaylist: spotifyService.fetchAllTracksForPlaylist,
-    fetchArtistsBatch: spotifyService.fetchArtistsBatch,
-    removeTracksFromPlaylist: spotifyService.removeTracksFromPlaylist,
-    createPlaylist: spotifyService.createPlaylist,
-    addTracksToPlaylist: spotifyService.addTracksToPlaylist,
-    replacePlaylistTracks: spotifyService.replacePlaylistTracks,
-    searchTracks: spotifyService.searchTracks,
-    fetchTopTracks: spotifyService.fetchTopTracks,
-    fetchTopArtists: spotifyService.fetchTopArtists,
-    fetchRecentlyPlayed: spotifyService.fetchRecentlyPlayed,
-    buildGlobalTrackMap: spotifyService.buildGlobalTrackMap,
-
+    /** Returns the playlist id in a link, URI or bare id, or null if there is none. */
     extractPlaylistIdFromInput(input) {
-        if (!input) return null;
-        let id = input.trim();
-        if (id.includes('spotify.com/playlist/')) {
-            const url = new URL(id);
-            const pathParts = url.pathname.split('/');
-            id = pathParts[pathParts.indexOf('playlist') + 1];
-        } else if (id.includes('spotify:playlist:')) {
-            id = id.split(':')[2];
-        }
-        if (id && id.includes('?')) id = id.split('?')[0];
-        return id || null;
+        const text = String(input ?? '').trim();
+        if (PLAYLIST_ID.test(text)) return text;
+        return text.match(PLAYLIST_LINK)?.[1] ?? null;
     }
 };
 

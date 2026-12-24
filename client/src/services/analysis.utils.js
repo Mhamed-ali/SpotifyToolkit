@@ -1,7 +1,6 @@
-/**
- * Pure helpers for ranking top artists, release year/decade distributions, and playlist statistics.
- * Zero simulated or random fallbacks — 100% real Spotify track & album metadata.
- */
+import { matchGenre } from './genres.js';
+import { extractReleaseYear } from '../utils/formatters.js';
+import { normalizeText, normalizeTitle } from '../utils/textMatch.js';
 
 /**
  * Pure helper to rank top artists from a track list (primary only or including collaborations).
@@ -32,119 +31,36 @@ export const calculateTopArtists = (tracks = [], includeCollabs = false) => {
         .sort((a, b) => b.count - a.count);
 };
 
-/**
- * Pure helper to filter tracks by a Set of selected artist names.
- */
-export const filterTracksByArtists = (tracks = [], selectedArtistsSet = new Set(), includeCollabs = false) => {
-    if (!selectedArtistsSet || selectedArtistsSet.size === 0) return [];
-
-    return tracks.filter(item => {
-        if (!item?.track?.artists) return false;
-        if (includeCollabs) {
-            return item.track.artists.some(a => selectedArtistsSet.has(a.name));
-        }
-        return selectedArtistsSet.has(item.track.artists[0]?.name);
-    });
-};
-
-/**
- * Pure helper to compute release year/decade distributions and oldest/newest tracks.
- */
-export const calculateTimelineStats = (tracks = []) => {
-    const yearCounts = {};
-    const decadeCounts = {};
-    let minDate = new Date();
-    let maxDate = new Date(0);
-    let oldestTrack = null;
-    let newestTrack = null;
-    let count = 0;
-
+/** Counts songs per release decade, newest first. Songs without a release date are left out. */
+export const countByDecade = (tracks = []) => {
+    const counts = new Map();
     tracks.forEach(item => {
-        const dateStr = item?.track?.album?.release_date;
-        if (!dateStr) return;
-
-        const year = parseInt(dateStr.substring(0, 4), 10);
-        if (Number.isNaN(year)) return;
-
-        count++;
-        yearCounts[year] = (yearCounts[year] || 0) + 1;
-
+        const year = parseInt(extractReleaseYear(item?.track?.album?.release_date), 10);
+        if (!year) return;
         const decade = Math.floor(year / 10) * 10;
-        decadeCounts[decade] = (decadeCounts[decade] || 0) + 1;
-
-        const date = new Date(dateStr);
-        if (date < minDate) {
-            minDate = date;
-            oldestTrack = item.track;
-        }
-        if (date > maxDate) {
-            maxDate = date;
-            newestTrack = item.track;
-        }
+        counts.set(decade, (counts.get(decade) || 0) + 1);
     });
-
-    const sortedYears = Object.entries(yearCounts)
-        .sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10))
-        .map(([year, cnt]) => ({ year, count: cnt }));
-
-    const sortedDecades = Object.entries(decadeCounts)
-        .sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10))
-        .map(([decade, cnt]) => ({ decade, count: cnt }));
-
-    return {
-        years: sortedYears,
-        decades: sortedDecades,
-        oldest: oldestTrack,
-        newest: newestTrack,
-        totalWithDate: count
-    };
+    return [...counts].map(([decade, count]) => ({ decade, count })).sort((a, b) => b.decade - a.decade);
 };
 
-/**
- * Pure helper to compute overall playlist statistics (duration, explicit %, popularity histogram).
- */
+const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length;
+
+/** Total length, share of explicit songs, and average popularity (null when Spotify gave none). */
 export const calculatePlaylistStats = (tracks = []) => {
-    let totalDuration = 0;
-    let explicitCount = 0;
-    let popularitySum = 0;
-    let validPopCount = 0;
-    const popBuckets = new Array(10).fill(0);
-
-    tracks.forEach(item => {
-        const t = item?.track;
-        if (!t) return;
-
-        totalDuration += t.duration_ms || 0;
-        if (t.explicit) explicitCount++;
-
-        if (typeof t.popularity === 'number') {
-            popularitySum += t.popularity;
-            validPopCount++;
-            const bucketIndex = Math.min(Math.floor(t.popularity / 10), 9);
-            popBuckets[bucketIndex]++;
-        }
-    });
-
-    const totalTracks = tracks.length || 1;
-    const avgPopularity = validPopCount > 0 ? Math.round(popularitySum / validPopCount) : 0;
-    const explicitPercent = Math.round((explicitCount / totalTracks) * 100);
-
-    const hours = Math.floor(totalDuration / 3600000);
-    const minutes = Math.floor((totalDuration % 3600000) / 60000);
-    const durationStr = hours > 0 ? `${hours} hr ${minutes} min` : `${minutes} min`;
+    const songs = tracks.map(item => item?.track).filter(Boolean);
+    const popularities = songs.map(t => t.popularity).filter(Number.isFinite);
+    const totalMinutes = Math.floor(songs.reduce((sum, t) => sum + (t.duration_ms || 0), 0) / 60000);
+    const hours = Math.floor(totalMinutes / 60);
 
     return {
-        totalTracks,
-        durationStr,
-        explicitCount,
-        explicitPercent,
-        avgPopularity,
-        popBuckets
+        duration: hours > 0 ? `${hours} hr ${totalMinutes % 60} min` : `${totalMinutes} min`,
+        explicitPercent: songs.length > 0 ? Math.round((songs.filter(t => t.explicit).length / songs.length) * 100) : 0,
+        avgPopularity: popularities.length > 0 ? Math.round(average(popularities)) : null
     };
 };
 
 /**
- * Detects whether a track item is a local file, explicitly marked unplayable, or delisted.
+ * Detects whether a track item is a local file or one Spotify says this user cannot play.
  */
 export const isTrackUnplayableOrLocal = (item) => {
     const t = item?.track;
@@ -152,31 +68,21 @@ export const isTrackUnplayableOrLocal = (item) => {
     if (t.is_local === true) return true;
     if (t.is_playable === false) return true;
     if (!t.id && !t.uri) return true;
-    if (Array.isArray(t.available_markets) && t.available_markets.length === 0 && t.is_playable !== true) {
-        return true;
-    }
     return false;
 };
 
-const normalizeReplacementText = (str = '') =>
-    String(str)
-        .toLowerCase()
-        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-        .replace(/[أإآٱ]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/ة/g, 'ه')
-        .replace(/ؤ/g, 'و')
-        .replace(/ئ/g, 'ي')
-        .replace(/[^\p{L}\p{N}]/gu, '');
+/**
+ * An empty country list means a song may be unavailable, but Spotify often plays another copy of
+ * it. These songs must be checked with `fetchPlayability` before the app calls them unavailable.
+ */
+export const needsPlayabilityCheck = (track) =>
+    Boolean(track?.id) &&
+    typeof track.is_playable !== 'boolean' &&
+    Array.isArray(track.available_markets) &&
+    track.available_markets.length === 0;
 
-const normalizeReplacementTitle = (str = '') =>
-    normalizeReplacementText(
-        String(str)
-            .toLowerCase()
-            .replace(/\s*\((?:feat\.?|ft\.?|with|remaster(?:ed)?|live|radio edit|single version|album version|bonus track)[^)]*\)/gi, '')
-            .replace(/\s*\[(?:feat\.?|ft\.?|with|remaster(?:ed)?|live|radio edit|single version|album version|bonus track)[^\]]*\]/gi, '')
-            .replace(/\s*-\s*(?:remaster(?:ed)?(?:\s+\d{4})?|radio edit|single version|album version|original mix).*$/gi, '')
-    );
+// normalizeTitle drops "(Live ...)", but a live version is a different recording
+const isLiveVersion = (str = '') => /[([]\s*live\b/i.test(String(str));
 
 const extractCoreReplacementTitle = (str = '') => {
     const stripped = String(str)
@@ -184,7 +90,7 @@ const extractCoreReplacementTitle = (str = '') => {
         .replace(/\s*[([].*$/, '')
         .replace(/\s+-\s+.*$/, '')
         .replace(/^(?:اغنية|أغنية|اغنيه|مهرجان)\s+/i, '');
-    return normalizeReplacementText(stripped) || normalizeReplacementTitle(str);
+    return normalizeText(stripped) || normalizeTitle(str);
 };
 
 const sanitizeSpotifySearchQuery = (str = '') =>
@@ -197,7 +103,8 @@ const sanitizeSpotifySearchQuery = (str = '') =>
  * Multi-Tier Replacement Matcher for Unavailable / Locked Tracks:
  * Given a dead/locked track item and a pool of candidate tracks (either library `{ track }` items
  * from Stage 1 or raw Spotify track objects from Stage 2 ISRC / Stage 3 Fuzzy Search),
- * returns the highest-confidence playable replacement track.
+ * returns the highest-confidence playable replacement track. `isExact` is true only for the same
+ * recording (ISRC), or the same title and artist within 3 seconds. Anything else needs the user's approval.
  */
 export const findBestPlayableReplacement = (deadItem, candidates = [], defaultSourceLabel = 'Spotify Search') => {
     const deadTrack = deadItem?.track || deadItem;
@@ -206,11 +113,11 @@ export const findBestPlayableReplacement = (deadItem, candidates = [], defaultSo
     const deadId = deadTrack.id || '';
     const deadUri = deadTrack.uri || '';
     const deadIsrc = deadTrack.external_ids?.isrc || null;
-    const deadNormTitle = normalizeReplacementTitle(deadTrack.name);
+    const deadNormTitle = normalizeTitle(deadTrack.name);
     const deadCoreTitle = extractCoreReplacementTitle(deadTrack.name);
-    const deadPrimaryArtist = normalizeReplacementText(deadTrack.artists?.[0]?.name || '');
+    const deadPrimaryArtist = normalizeText(deadTrack.artists?.[0]?.name || '');
     const deadAllArtists = Array.from(
-        new Set((deadTrack.artists || []).map(a => normalizeReplacementText(a?.name || '')).filter(Boolean))
+        new Set((deadTrack.artists || []).map(a => normalizeText(a?.name || '')).filter(Boolean))
     );
     const deadDuration = Number(deadTrack.duration_ms) || 0;
 
@@ -225,16 +132,16 @@ export const findBestPlayableReplacement = (deadItem, candidates = [], defaultSo
         if (isTrackUnplayableOrLocal({ track: candTrack })) continue;
 
         const candIsrc = candTrack.external_ids?.isrc || null;
-        const candNormTitle = normalizeReplacementTitle(candTrack.name);
+        const candNormTitle = normalizeTitle(candTrack.name);
         const candCoreTitle = extractCoreReplacementTitle(candTrack.name);
-        const candPrimaryArtist = normalizeReplacementText(candTrack.artists?.[0]?.name || '');
+        const candPrimaryArtist = normalizeText(candTrack.artists?.[0]?.name || '');
         const candAllArtists = (candTrack.artists || [])
-            .map(a => normalizeReplacementText(a?.name || ''))
+            .map(a => normalizeText(a?.name || ''))
             .filter(Boolean);
         const candDuration = Number(candTrack.duration_ms) || 0;
-        const durationDiff = (deadDuration > 0 && candDuration > 0)
-            ? Math.abs(candDuration - deadDuration)
-            : 0;
+        const hasDurations = deadDuration > 0 && candDuration > 0;
+        const durationDiff = hasDurations ? Math.abs(candDuration - deadDuration) : 0;
+        const isSameVersion = isLiveVersion(candTrack.name) === isLiveVersion(deadTrack.name);
 
         const isExactTitle = candNormTitle === deadNormTitle;
         const isCoreTitleMatch = Boolean(deadCoreTitle && candCoreTitle && candCoreTitle === deadCoreTitle);
@@ -261,16 +168,16 @@ export const findBestPlayableReplacement = (deadItem, candidates = [], defaultSo
             matchReason = defaultSourceLabel === 'Library Cache'
                 ? 'Playable in Library (ISRC)'
                 : 'Exact ISRC Master Match';
-        } else if (isExactTitle && primaryMatches && durationDiff <= 3000) {
-            // Tier 2: Exact normalized title + primary artist + duration within ±3s
+        } else if (isExactTitle && isSameVersion && primaryMatches && hasDurations && durationDiff <= 3000) {
+            // Tier 2: Exact normalized title, not live vs studio, + primary artist + duration within ±3s
             tier = 2;
             matchReason = defaultSourceLabel === 'Library Cache'
                 ? 'Playable Copy in Your Library'
-                : 'Exact Title, Artist & Duration (±2s)';
+                : 'Exact Title, Artist & Duration (±3s)';
         } else if ((isExactTitle || isCoreTitleMatch || isContainedCoreTitle) && (primaryMatches || sharedArtist)) {
             // Tier 1: Same/shared artist with exact, core, or contained title
             tier = 1;
-            if (isExactTitle && durationDiff <= 5000) {
+            if (isExactTitle && isSameVersion && hasDurations && durationDiff <= 5000) {
                 bonus = 200;
                 matchReason = defaultSourceLabel === 'Library Cache'
                     ? 'Playable Copy in Your Library'
@@ -304,6 +211,7 @@ export const findBestPlayableReplacement = (deadItem, candidates = [], defaultSo
                     track: candTrack,
                     matchReason,
                     tier,
+                    isExact: tier >= 2,
                     score,
                     durationDiffMs: durationDiff
                 };
@@ -411,125 +319,38 @@ export const resolveSpotifyTrackReplacement = async (deadItem, searchTracksFn) =
 };
 
 /**
- * Classifies a track into one of 6 Smart Splitter Genre Family buckets using real Spotify Artist Genres
- * and Arabic detection metadata.
+ * Sorts a track into a genre family, using the Spotify genres of its artists and Arabic detection.
+ * Returns 'unknown' when Spotify has no genres for any of its artists.
  */
-export const classifyGenreBucket = (item, genreMap = new Map()) => {
+const classifyGenreBucket = (item, genreMap = new Map()) => {
     if (item?._isArabic) return 'arabic';
-
-    const genres = [];
-    if (Array.isArray(item?.track?.artists)) {
-        item.track.artists.forEach(a => {
-            if (a?.id && genreMap && typeof genreMap.get === 'function') {
-                const g = genreMap.get(a.id);
-                if (Array.isArray(g)) genres.push(...g);
-            }
-            if (Array.isArray(a?.genres)) {
-                genres.push(...a.genres);
-            }
-        });
-    }
-
-    const joined = genres.join(' ').toLowerCase();
-    if (/arab|egypt|mahragan|shaabi|khaliji|levant|lebanese|syrian|iraqi|maghreb|moroccan|tunisian|algerian|sudanese|mena/i.test(joined)) {
-        return 'arabic';
-    }
-    if (/hip hop|hip-hop|rap|trap|drill|r&b|rnb|urban/i.test(joined)) {
-        return 'hiphop';
-    }
-    if (/edm|electro|house|techno|trance|dubstep|drum and bass|dnb|synthwave|club/i.test(joined)) {
-        return 'electronic';
-    }
-    if (/rock|metal|punk|indie|alternative|grunge|shoegaze|emo/i.test(joined)) {
-        return 'rock';
-    }
-    if (/pop|dance|disco|k-pop|latin/i.test(joined)) {
-        return 'pop';
-    }
-    return 'chill';
+    const genres = (item?.track?.artists || []).flatMap(a => genreMap.get(a?.id) || a?.genres || []);
+    return matchGenre(genres);
 };
 
-/**
- * Computes Smart Splitter buckets for 'genre', 'decade', or 'language' dimensions.
- */
-export const computeSmartSplitBuckets = (tracks = [], dimension = 'genre', genreMap = new Map()) => {
-    const total = Math.max(1, tracks.length);
+const GENRE_BUCKETS = {
+    arabic: { name: 'Arabic & MENA', playlistTitle: 'Arabic & MENA Mix' },
+    hiphop: { name: 'Hip-Hop & R&B', playlistTitle: 'Hip-Hop & R&B Mix' },
+    pop: { name: 'Pop & Dance', playlistTitle: 'Pop & Dance Mix' },
+    rock: { name: 'Rock & Indie', playlistTitle: 'Rock & Indie Mix' },
+    electronic: { name: 'Electronic & House', playlistTitle: 'Electronic & House Mix' },
+    chill: { name: 'Chill, Acoustic & Other', playlistTitle: 'Chill & Acoustic Mix' },
+    unknown: { name: 'Unknown Genre', playlistTitle: 'Unknown Genre Mix' }
+};
 
-    if (dimension === 'language') {
-        const arabicTracks = tracks.filter(t => Boolean(t?._isArabic));
-        const intlTracks = tracks.filter(t => !t?._isArabic);
-        return [
-            {
-                id: 'lang-arabic',
-                name: '🌙 Arabic Tracks',
-                playlistTitle: 'Arabic Collection',
-                tracks: arabicTracks,
-                count: arabicTracks.length,
-                pct: Math.round((arabicTracks.length / total) * 100)
-            },
-            {
-                id: 'lang-intl',
-                name: '🌍 International (Non-Arabic)',
-                playlistTitle: 'International Collection',
-                tracks: intlTracks,
-                count: intlTracks.length,
-                pct: Math.round((intlTracks.length / total) * 100)
-            }
-        ];
-    }
+/** The name of a genre family from splitByGenre, or null. */
+export const genreNameOf = (id) => GENRE_BUCKETS[id?.replace('gen-', '')]?.name ?? null;
 
-    if (dimension === 'decade') {
-        const groups = {
-            '2020s': { id: 'dec-2020', name: '🔥 2020s Hits', playlistTitle: '2020s Hits Mix', tracks: [] },
-            '2010s': { id: 'dec-2010', name: '🎧 2010s Throwbacks', playlistTitle: '2010s Throwbacks', tracks: [] },
-            '2000s': { id: 'dec-2000', name: '💿 2000s Classics', playlistTitle: '2000s Classics', tracks: [] },
-            '1990s': { id: 'dec-1990', name: '📼 1990s Golden Era', playlistTitle: '1990s Golden Era', tracks: [] },
-            'older': { id: 'dec-older', name: '📻 1980s & Older', playlistTitle: 'Retro Classics (80s & Older)', tracks: [] }
-        };
-
-        tracks.forEach(item => {
-            const year = item?._releaseYear || parseInt((item?.track?.album?.release_date || '').substring(0, 4), 10);
-            if (!year || Number.isNaN(year) || year >= 2020) {
-                groups['2020s'].tracks.push(item);
-            } else if (year >= 2010) {
-                groups['2010s'].tracks.push(item);
-            } else if (year >= 2000) {
-                groups['2000s'].tracks.push(item);
-            } else if (year >= 1990) {
-                groups['1990s'].tracks.push(item);
-            } else {
-                groups['older'].tracks.push(item);
-            }
-        });
-
-        return Object.values(groups)
-            .map(b => ({
-                ...b,
-                count: b.tracks.length,
-                pct: Math.round((b.tracks.length / total) * 100)
-            }))
-            .filter(b => b.count > 0 || b.id === 'dec-2020');
-    }
-
-    // Default: 'genre'
-    const genreGroups = {
-        arabic: { id: 'gen-arabic', name: '🌙 Arabic & MENA', playlistTitle: 'Arabic & MENA Mix', tracks: [] },
-        hiphop: { id: 'gen-hiphop', name: '🎤 Hip-Hop & R&B', playlistTitle: 'Hip-Hop & R&B Mix', tracks: [] },
-        pop: { id: 'gen-pop', name: '✨ Pop & Dance', playlistTitle: 'Pop & Dance Mix', tracks: [] },
-        rock: { id: 'gen-rock', name: '🎸 Rock & Indie', playlistTitle: 'Rock & Indie Mix', tracks: [] },
-        electronic: { id: 'gen-electronic', name: '🎹 Electronic & House', playlistTitle: 'Electronic & House Mix', tracks: [] },
-        chill: { id: 'gen-chill', name: '☕ Chill, Acoustic & Other', playlistTitle: 'Chill & Acoustic Mix', tracks: [] }
-    };
-
-    tracks.forEach(item => {
-        const key = classifyGenreBucket(item, genreMap);
-        (genreGroups[key] || genreGroups.chill).tracks.push(item);
-    });
-
-    return Object.values(genreGroups).map(b => ({
-        ...b,
-        count: b.tracks.length,
-        pct: Math.round((b.tracks.length / total) * 100)
+/** Groups tracks into genre families, with the size of each. */
+export const splitByGenre = (tracks = [], genreMap = new Map()) => {
+    const groups = Object.fromEntries(Object.keys(GENRE_BUCKETS).map(key => [key, []]));
+    tracks.forEach(item => groups[classifyGenreBucket(item, genreMap)].push(item));
+    return Object.entries(GENRE_BUCKETS).map(([key, bucket]) => ({
+        id: `gen-${key}`,
+        ...bucket,
+        tracks: groups[key],
+        count: groups[key].length,
+        pct: Math.round((groups[key].length / Math.max(1, tracks.length)) * 100)
     }));
 };
 

@@ -1,0 +1,113 @@
+import { memo } from 'react';
+import { Music2, Play, Square } from 'lucide-react';
+import { formatDuration } from '../utils/formatters';
+import { isTrackUnplayableOrLocal } from '../services/analysis.utils';
+import Button from './Button';
+import RankChange from './RankChange';
+
+function Tag({ kind = '', title, children }) {
+    return <span className={`tag ${kind}`} title={title}>{children}</span>;
+}
+
+/** The playlists a song is in: the first by name, the others on hover or focus. */
+function PlaylistNames({ names }) {
+    if (names.length <= 1) return <span className="song-playlists ellipsis" dir="auto">{names[0]}</span>;
+    return (
+        <span className="song-playlists has-more" tabIndex={0}>
+            <span className="ellipsis" dir="auto">{names[0]}</span>
+            <span className="more">+{names.length - 1}</span>
+            <span className="tooltip" role="tooltip">
+                {names.map((name, i) => <span key={`${name}-${i}`} dir="auto">{name}</span>)}
+            </span>
+        </span>
+    );
+}
+
+function Tags({ item, rank, reason, duplicate, replacement, searchState }) {
+    return (
+        <>
+            {rank && <Tag>#{rank.place}</Tag>}
+            {rank && <RankChange change={rank.change} />}
+            {duplicate === 'KEEP' && <Tag kind="good">Keep</Tag>}
+            {duplicate === 'REMOVE' && <Tag kind="bad">Extra copy</Tag>}
+            {isTrackUnplayableOrLocal(item) && <Tag kind="bad">{item.track.is_local ? 'Local file' : 'Unavailable'}</Tag>}
+            {replacement && (
+                <Tag kind="good" title={`Playable version found: ${replacement.track.name}`}>{replacement.matchReason}</Tag>
+            )}
+            {searchState === 'searching' && <Tag>Searching Spotify...</Tag>}
+            {searchState === 'no-match' && <Tag>No match on Spotify</Tag>}
+            {reason && <Tag>{reason}</Tag>}
+        </>
+    );
+}
+
+/**
+ * One song. `rank` is its place in a ranking, as `{ place, change }`. `reason` says why it counts as
+ * Arabic. `replacement` is a playable version of an
+ * unavailable song, and `searchState` is 'searching', 'no-match' or null. Memoized, because a list
+ * can show thousands of rows.
+ */
+const SongRow = memo(function SongRow({
+    item, isTicked, rank, reason, duplicate, replacement, searchState, playingId, isBusy, onToggle, onPreview, onReplace
+}) {
+    const { track } = item;
+    const images = track.album?.images || [];
+    const cover = images[images.length - 1]?.url;
+    const artists = track.artists?.map(a => a.name).join(', ') || 'Unknown artist';
+    const playlists = item.sourcePlaylists || [item.sourcePlaylist?.name].filter(Boolean);
+    const isPlaying = track.id !== null && playingId === track.id;
+    const isPlayingReplacement = Boolean(replacement) && playingId === replacement.track.id;
+
+    const preview = (event, song, isOn) => {
+        event.stopPropagation();
+        onPreview(isOn ? null : { id: song.id, name: song.name });
+    };
+    const PreviewIcon = isPlaying ? Square : Play;
+
+    return (
+        <li className={`song ${isTicked ? 'ticked' : ''}`} onClick={() => onToggle(item, !isTicked)}>
+            <input
+                type="checkbox"
+                checked={isTicked}
+                // A click also reaches the row, which changes the tick
+                onChange={() => {}}
+                aria-label={`Select ${track.name}`}
+            />
+            <span className="cover">
+                {cover ? <img src={cover} alt="" loading="lazy" /> : <Music2 size={18} aria-hidden="true" />}
+                {track.id && (
+                    <button
+                        type="button"
+                        onClick={e => preview(e, track, isPlaying)}
+                        aria-label={`${isPlaying ? 'Stop' : 'Play'} ${track.name}`}
+                        className={isPlaying ? 'playing' : ''}
+                    >
+                        <PreviewIcon size={16} fill="currentColor" aria-hidden="true" />
+                    </button>
+                )}
+            </span>
+            <span className="song-main">
+                <span className="song-title" dir="auto" data-testid="title">{track.name}</span>
+                <span className="song-sub" dir="auto">
+                    {artists}
+                    {item._releaseYear > 0 && <span className="note">, {item._releaseYear}</span>}
+                </span>
+                <span className="song-tags">
+                    <Tags item={item} rank={rank} reason={reason} duplicate={duplicate} replacement={replacement} searchState={searchState} />
+                </span>
+            </span>
+            <PlaylistNames names={playlists} />
+            <span className="song-time">{formatDuration(track.duration_ms)}</span>
+            {replacement && (
+                <span className="song-actions" onClick={e => e.stopPropagation()}>
+                    <Button icon={isPlayingReplacement ? Square : Play} onClick={e => preview(e, replacement.track, isPlayingReplacement)}>
+                        {isPlayingReplacement ? 'Stop' : 'Hear new'}
+                    </Button>
+                    <Button kind="primary" disabled={isBusy} onClick={() => onReplace(item)}>Replace</Button>
+                </span>
+            )}
+        </li>
+    );
+});
+
+export default SongRow;

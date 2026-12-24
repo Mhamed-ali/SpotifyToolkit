@@ -1,0 +1,112 @@
+import { sortTrackItems } from './playlistOrder.js';
+import { isLikedSongs } from '../models/Playlist.js';
+import { comparePlaylistTracks, isTrackUnplayableOrLocal } from './analysis.utils.js';
+import { findCorrection } from './arabicCorrections.js';
+import { ArabicDetector } from './filters/ArabicDetector.js';
+
+/** Marks each song as Arabic or not, and why. What the user said about a song comes first. */
+export const markArabic = (tracks, { strictMode, genreMap, corrections }) => tracks.map(item => {
+    const correction = findCorrection(corrections, item.track);
+    if (correction !== undefined) {
+        return { ...item, _isArabic: correction, _arabicReason: correction ? 'Marked Arabic by you' : 'Marked not Arabic by you' };
+    }
+    const reason = ArabicDetector.detectTrack(item, { strictMode, genreMap });
+    return { ...item, _isArabic: Boolean(reason), _arabicReason: reason };
+});
+
+/**
+ * One row per song, although it may be in several playlists. `sourcePlaylists` names all of them,
+ * `_instances` holds every copy, and `_addedAtMs` is when the first of them was added.
+ */
+export const mergeCopies = (tracks) => {
+    const rows = new Map();
+    tracks.forEach(item => {
+        const key = item.track.id || item.track.uri;
+        const row = rows.get(key);
+        if (!row) {
+            rows.set(key, { ...item, sourcePlaylists: [item.sourcePlaylist.name], _instances: [item] });
+            return;
+        }
+        row._instances.push(item);
+        if (item._addedAtMs > 0 && (item._addedAtMs < row._addedAtMs || !row._addedAtMs)) row._addedAtMs = item._addedAtMs;
+        if (!row.sourcePlaylists.includes(item.sourcePlaylist.name)) row.sourcePlaylists.push(item.sourcePlaylist.name);
+    });
+    return [...rows.values()];
+};
+
+/** The Liked Songs that are in no other playlist of the user. `isOwn(playlist)` says which are theirs. */
+export const findUnsorted = (tracks, isOwn) => {
+    const liked = tracks.filter(item => isLikedSongs(item.sourcePlaylist));
+    const sorted = tracks.filter(item => !isLikedSongs(item.sourcePlaylist) && isOwn(item.sourcePlaylist));
+    return comparePlaylistTracks(liked, sorted, 'diff');
+};
+
+export const NO_FILTERS = {
+    search: '',
+    arabicView: 'arabic', // 'arabic' | 'other', in Arabic songs only
+    artist: null,
+    includeCollabs: false,
+    decade: null,
+    genreId: null,
+    onlyUnavailable: false,
+    added: 'any' // 'any' | 'this-year' | a number of days such as '30d' | a year such as '2024'
+};
+
+export const ADDED_OPTIONS = [
+    { value: 'any', label: 'Added any time' },
+    { value: '30d', label: 'Added in the last 30 days' },
+    { value: '90d', label: 'Added in the last 3 months' },
+    { value: '365d', label: 'Added in the last 12 months' },
+    { value: 'this-year', label: 'Added this year' }
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const wasAddedIn = (addedAtMs, added, now) => {
+    if (added === 'any') return true;
+    if (!addedAtMs) return false;
+    if (added.endsWith('d')) return now - addedAtMs <= parseInt(added, 10) * DAY_MS;
+    const year = added === 'this-year' ? new Date(now).getFullYear() : Number(added);
+    return new Date(addedAtMs).getFullYear() === year;
+};
+
+/** How many songs were added in each year, from the first to the last, with the empty years between. */
+export const countByYearAdded = (tracks) => {
+    const counts = new Map();
+    tracks.filter(item => item._addedAtMs > 0).forEach(item => {
+        const year = new Date(item._addedAtMs).getFullYear();
+        counts.set(year, (counts.get(year) || 0) + 1);
+    });
+    if (counts.size === 0) return [];
+    const first = Math.min(...counts.keys());
+    const last = Math.max(...counts.keys());
+    return Array.from({ length: last - first + 1 }, (_, i) => ({ year: first + i, count: counts.get(first + i) || 0 }));
+};
+
+const matchesSearch = ({ track, _arabicReason, sourcePlaylist, sourcePlaylists }, query) => [
+    track.name,
+    ...(track.artists || []).map(a => a.name),
+    track.album?.name,
+    _arabicReason,
+    ...(sourcePlaylists || [sourcePlaylist?.name])
+].join(' ').toLowerCase().includes(query);
+
+/** The songs that pass the filters, sorted. `genreTracks` is the genre bucket the user chose, or null. */
+export const filterTracks = (tracks, { filters, genreTracks, isArabicView, sortBy, now = Date.now() }) => {
+    const query = filters.search.trim().toLowerCase();
+    const genreKeys = genreTracks && new Set(genreTracks.map(item => item._selectionKey));
+
+    return sortTrackItems(tracks.filter(item => {
+        if (isArabicView && item._isArabic !== (filters.arabicView === 'arabic')) return false;
+        if (filters.onlyUnavailable && !isTrackUnplayableOrLocal(item)) return false;
+        if (genreKeys && !genreKeys.has(item._selectionKey)) return false;
+        if (filters.artist) {
+            const artists = item.track.artists || [];
+            const considered = filters.includeCollabs ? artists : artists.slice(0, 1);
+            if (!considered.some(a => a.name === filters.artist)) return false;
+        }
+        if (filters.decade !== null && Math.floor(item._releaseYear / 10) * 10 !== filters.decade) return false;
+        if (!wasAddedIn(item._addedAtMs, filters.added, now)) return false;
+        return !query || matchesSearch(item, query);
+    }), sortBy);
+};

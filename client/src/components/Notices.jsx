@@ -1,0 +1,63 @@
+import { TriangleAlert } from 'lucide-react';
+import { goToSpotifyLogin } from '../config/workflows';
+import Button from './Button';
+
+const MAX_NAMES = 3;
+
+const nameList = (problems) => {
+    const names = problems.slice(0, MAX_NAMES).map(problem => `"${problem.name}"`).join(', ');
+    return problems.length > MAX_NAMES ? `${names} and ${problems.length - MAX_NAMES} more` : names;
+};
+
+function Notice({ title, children, action, onAction }) {
+    return (
+        <div className="notice" role="status">
+            <TriangleAlert size={20} aria-hidden="true" />
+            <div className="grow">
+                <strong>{title}</strong>
+                <p>{children}</p>
+            </div>
+            <Button onClick={onAction}>{action}</Button>
+        </div>
+    );
+}
+
+/** Says what is missing from the lists below, so that nobody trusts a count that is too low. */
+function Notices({ status, isForbidden, isPartial, problems, explainsUnreadable, onRefresh, onRetry }) {
+    const unfinished = problems.filter(problem => problem.kind !== 'no-access');
+    const missingSongs = unfinished.reduce((sum, problem) => sum + (problem.missing || 0), 0);
+    const unreadable = problems.filter(problem => problem.kind === 'no-access');
+
+    return (
+        <>
+            {isForbidden && (
+                <Notice title="This Spotify account is not registered (403)" action="Switch account" onAction={() => goToSpotifyLogin()}>
+                    While the app is in Development Mode, Spotify only answers accounts whose email is added in the Spotify Developer Dashboard under User Management. Add this account there, or switch to one that is.
+                </Notice>
+            )}
+            {status === 'failed' && (
+                <Notice title="Your library could not be loaded" action="Try again" onAction={onRefresh}>
+                    Spotify did not answer. Nothing was changed.
+                </Notice>
+            )}
+            {isPartial && !isForbidden && status === 'ready' && (
+                <Notice title="Some playlists may be missing" action="Try again" onAction={onRefresh}>
+                    Spotify did not return your whole library.
+                </Notice>
+            )}
+            {unfinished.length > 0 && (
+                <Notice title="Not everything could be loaded" action="Try again" onAction={onRetry}>
+                    {nameList(unfinished)} {unfinished.length === 1 ? 'is' : 'are'} incomplete
+                    {missingSongs > 0 && ` (${missingSongs.toLocaleString()} songs missing)`}, so the counts below are too low.
+                </Notice>
+            )}
+            {explainsUnreadable && unreadable.length > 0 && (
+                <p className="note">
+                    Spotify does not let this app read the songs in {nameList(unreadable)}. That is normal for playlists made by others.
+                </p>
+            )}
+        </>
+    );
+}
+
+export default Notices;

@@ -1,518 +1,369 @@
 import { PLAYLIST_IDS } from '../models/Playlist.js';
 import { createClientLogger } from '../utils/logger.js';
+import { getAccessToken, renewAccessToken } from './auth.service.js';
 
 const logger = createClientLogger('SpotifyService');
 
-let refreshPromise = null;
+const API = 'https://api.spotify.com/v1';
 
-/**
- * Automatically refreshes the Spotify access token using the stored refresh_token.
- */
-const attemptTokenRefresh = async () => {
-    const refreshToken = localStorage.getItem('spotify_refresh_token');
-    if (!refreshToken) return null;
+// Limits set by Spotify's 2026 Web API
+const PLAYLIST_PAGE_SIZE = 100;
+const LIBRARY_PAGE_SIZE = 50;
+const PLAYLIST_BATCH_SIZE = 100;
+const LIBRARY_BATCH_SIZE = 40;
+const LOOKUP_BATCH_SIZE = 50;
+const SEARCH_MAX_LIMIT = 10;
 
-    if (!refreshPromise) {
-        refreshPromise = fetch(`/refresh_token?refresh_token=${encodeURIComponent(refreshToken)}`)
-            .then(async (res) => {
-                if (!res.ok) throw new Error('Refresh token failed');
-                const data = await res.json();
-                if (data.access_token) {
-                    localStorage.setItem('spotify_access_token', data.access_token);
-                    if (data.refresh_token) {
-                        localStorage.setItem('spotify_refresh_token', data.refresh_token);
-                    }
-                    window.dispatchEvent(new CustomEvent('spotify-token-refreshed', { detail: data.access_token }));
-                    return data.access_token;
-                }
-                return null;
-            })
-            .catch((err) => {
-                logger.warn('Could not refresh Spotify access token', err);
-                return null;
-            })
-            .finally(() => {
-                refreshPromise = null;
-            });
-    }
+const PARALLEL_REQUESTS = 5;
+const MAX_RETRIES = 3;
+const FIRST_RETRY_WAIT_MS = 1000;
+// Without a limit, a request that never gets an answer would leave the app waiting forever
+const REQUEST_TIMEOUT_MS = 30000;
+// Longer waits than this are reported to the user instead of leaving the app looking stuck
+const MAX_RATE_LIMIT_WAIT_MS = 60000;
 
-    return refreshPromise;
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+const inBatches = (list, size) => {
+    const batches = [];
+    for (let i = 0; i < list.length; i += size) batches.push(list.slice(i, i + size));
+    return batches;
 };
 
-// Helper for buffering/retrying on rate limits (429) and auto-refreshing expired tokens (401)
-const fetchWithRetry = async (url, options = {}, retries = 3, backoff = 1000, hasRefreshed = false) => {
-    try {
-        const response = await fetch(url, options);
+/**
+ * Sends one request to Spotify. Waits and retries when Spotify asks the app to slow down, and
+ * renews an expired access token.
+ */
+const callSpotify = async (path, { method = 'GET', body } = {}) => {
+    const url = path.startsWith('https://') ? path : `${API}${path}`;
+    let hasRenewedToken = false;
 
-        // Automatic Token Refresh on 401 Unauthorized
-        if (response.status === 401 && !hasRefreshed) {
-            const newToken = await attemptTokenRefresh();
-            if (newToken) {
-                const updatedOptions = {
-                    ...options,
-                    headers: {
-                        ...(options.headers || {}),
-                        Authorization: `Bearer ${newToken}`
-                    }
-                };
-                return fetchWithRetry(url, updatedOptions, retries, backoff, true);
+    for (let attempt = 0; ; attempt++) {
+        const backoff = FIRST_RETRY_WAIT_MS * 2 ** attempt;
+        const canRetry = attempt < MAX_RETRIES;
+        const token = getAccessToken();
+        // Stops work that is still running after a logout
+        if (!token) throw Object.assign(new Error('You are logged out'), { status: 401 });
+        let response;
+        try {
+            response = await fetch(url, {
+                method,
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    ...(body && { 'Content-Type': 'application/json' })
+                },
+                ...(body && { body: JSON.stringify(body) }),
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            });
+        } catch (err) {
+            // A POST may have gone through before the connection dropped, and sending it again would
+            // add the songs twice. Callers check the playlist and decide.
+            if (!canRetry || method === 'POST') throw err;
+            logger.warn(`Network error. Retrying in ${backoff}ms...`, err);
+            await wait(backoff);
+            continue;
+        }
+
+        if (response.status === 401 && !hasRenewedToken) {
+            hasRenewedToken = true;
+            try {
+                await renewAccessToken(token);
+                continue;
+            } catch (err) {
+                logger.warn('Could not renew the Spotify access token', err);
+                return response;
             }
         }
 
-        if (response.status === 429 && retries > 0) {
-            logger.warn(`Rate limit hit. Retrying in ${backoff}ms... (${retries} attempts left)`);
-            await new Promise(resolve => setTimeout(resolve, backoff));
-            return fetchWithRetry(url, options, retries - 1, backoff * 2, hasRefreshed);
+        if (response.status === 429 && canRetry) {
+            const retryAfterSeconds = Number(response.headers?.get('Retry-After'));
+            const waitMs = retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : backoff;
+            if (waitMs > MAX_RATE_LIMIT_WAIT_MS) return response;
+            logger.warn(`Rate limit hit. Retrying in ${waitMs}ms...`);
+            await wait(waitMs);
+            continue;
+        }
+
+        // Only reads are repeated: after a server error, a change may or may not have been made
+        if (response.status >= 500 && method === 'GET' && canRetry) {
+            logger.warn(`Spotify error ${response.status}. Retrying in ${backoff}ms...`);
+            await wait(backoff);
+            continue;
         }
 
         return response;
-    } catch (err) {
-        if (retries > 0) {
-            logger.warn(`Network error. Retrying in ${backoff}ms... (${retries} attempts left)`, err);
-            await new Promise(resolve => setTimeout(resolve, backoff));
-            return fetchWithRetry(url, options, retries - 1, backoff * 2, hasRefreshed);
+    }
+};
+
+/** Sends a request and returns the answer, or throws an error that carries Spotify's `status`. */
+const requestJson = async (path, options) => {
+    const res = await callSpotify(path, options);
+    if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        const message = body?.error?.message || res.statusText || `Spotify error ${res.status}`;
+        throw Object.assign(new Error(message), { status: res.status });
+    }
+    // Some changes are answered with no content
+    return options?.method ? res.json().catch(() => ({})) : res.json();
+};
+
+/**
+ * Playlist objects now carry their contents under `items` (previously `tracks`).
+ * Exposes them as `tracks` so the rest of the app reads one shape for old and new responses.
+ */
+const normalizePlaylist = (playlist) => {
+    if (!playlist?.items || Array.isArray(playlist.items)) return playlist;
+    return { ...playlist, tracks: playlist.items };
+};
+
+/**
+ * Playlist entries now carry the song under `item` (previously `track`, which may now be a boolean).
+ */
+const normalizePlaylistEntry = (entry) => {
+    if (!entry) return entry;
+    const legacyTrack = entry.track && typeof entry.track === 'object' ? entry.track : null;
+    return { ...entry, track: entry.item ?? legacyTrack };
+};
+
+/**
+ * Accepts track URIs or bare track IDs. Drops anything Liked Songs cannot hold, such as local files.
+ */
+const toTrackUris = (uris) => uris
+    .map(uri => String(uri).replace(/^spotify:track:/, '').trim())
+    .filter(id => id && !id.startsWith('spotify:'))
+    .map(id => `spotify:track:${id}`);
+
+// =============================================================================
+// Reading the library
+// =============================================================================
+
+export const fetchProfile = () => requestJson('/me');
+
+/** Returns `isPartial: true` when Spotify stopped answering before the last page. */
+export const fetchUserPlaylists = async () => {
+    const first = await requestJson('/me/playlists?limit=50');
+    const items = [...(first.items || [])];
+    let next = first.next || null;
+    let isPartial = false;
+    while (next) {
+        try {
+            const page = await requestJson(next);
+            items.push(...(page.items || []));
+            next = page.next || null;
+        } catch (err) {
+            logger.warn('Could not list all playlists', err);
+            isPartial = true;
+            break;
         }
-        throw err;
     }
+    return { items: items.filter(Boolean).map(normalizePlaylist), isPartial };
 };
 
-export const fetchProfile = async (token) => {
-    const result = await fetchWithRetry("https://api.spotify.com/v1/me", {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    const body = await result.json().catch(() => ({}));
-    if (!result.ok) {
-        return { error: body.error || { status: result.status, message: result.statusText }, status: result.status };
-    }
-    return body;
+export const fetchPlaylist = async (playlistId) => normalizePlaylist(await requestJson(`/playlists/${playlistId}`));
+
+export const fetchPlaylistTracks = async (playlistId, offset = 0, limit = PLAYLIST_PAGE_SIZE) => {
+    const page = await requestJson(`/playlists/${playlistId}/items?offset=${offset}&limit=${limit}`);
+    return { ...page, items: (page.items || []).map(normalizePlaylistEntry) };
 };
 
-export const fetchUserPlaylists = async (token, limit = 50) => {
-    const result = await fetchWithRetry(`https://api.spotify.com/v1/me/playlists?limit=${limit}`, {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    const body = await result.json().catch(() => ({}));
-    if (!result.ok) {
-        return { error: body.error || { status: result.status, message: result.statusText }, status: result.status, items: [] };
+export const fetchSavedTracks = (offset = 0, limit = LIBRARY_PAGE_SIZE) =>
+    requestJson(`/me/tracks?offset=${offset}&limit=${limit}`);
+
+const isSameEntry = (a, b) => a?.track?.uri === b?.track?.uri && a?.added_at === b?.added_at;
+
+/**
+ * Loads a playlist or Liked Songs. Throws if the first page fails. When a later page fails, the
+ * rest is still returned, and `missing` says how many of the `total` entries are not in `items`.
+ *
+ * `known` holds the Liked Songs of an earlier visit. A new song goes to the first page and removing
+ * one changes the total, so if both are the same, the known songs are returned (`isKnown: true`).
+ */
+export const fetchAllTracksForPlaylist = async (playlistId, onProgress = null, known = null) => {
+    const isLiked = playlistId === PLAYLIST_IDS.LIKED_SONGS;
+    const fetchPage = (offset, limit) =>
+        isLiked ? fetchSavedTracks(offset, limit) : fetchPlaylistTracks(playlistId, offset, limit);
+
+    const first = await fetchPage(0, isLiked ? LIBRARY_PAGE_SIZE : PLAYLIST_PAGE_SIZE);
+    const pages = [first.items || []];
+    const total = first.total ?? pages[0].length;
+    // If Spotify returns smaller pages than requested, step by the size it used so no songs are skipped.
+    const pageSize = first.limit || (isLiked ? LIBRARY_PAGE_SIZE : PLAYLIST_PAGE_SIZE);
+    let loaded = pages[0].length;
+    let missing = 0;
+    if (known && known.total === total && pages[0].every((entry, i) => isSameEntry(entry, known.items[i]))) {
+        return { items: known.items, total, missing: 0, isKnown: true };
     }
-    let allItems = body.items || [];
-    let nextUrl = body.next || null;
-    while (nextUrl) {
-        const nextRes = await fetchWithRetry(nextUrl, {
-            method: "GET", headers: { Authorization: `Bearer ${token}` }
-        });
-        if (!nextRes.ok) break;
-        const nextData = await nextRes.json().catch(() => ({}));
-        allItems = [...allItems, ...(nextData.items || [])];
-        nextUrl = nextData.next || null;
+    onProgress?.(loaded, total);
+
+    const offsets = [];
+    for (let offset = pageSize; offset < total; offset += pageSize) offsets.push(offset);
+
+    for (const group of inBatches(offsets, PARALLEL_REQUESTS)) {
+        pages.push(...await Promise.all(group.map(async (offset) => {
+            try {
+                const { items = [] } = await fetchPage(offset, pageSize);
+                loaded += items.length;
+                onProgress?.(Math.min(loaded, total), total);
+                return items;
+            } catch (err) {
+                logger.warn(`Could not load the page that starts at ${offset}`, err);
+                missing += Math.min(pageSize, total - offset);
+                return [];
+            }
+        })));
     }
-    return { ...body, items: allItems };
+    return { items: pages.flat().filter(Boolean), total, missing };
 };
 
-export const fetchTracksBatch = async (token, url) => {
-    const result = await fetchWithRetry(url, {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    return await result.json();
+/** Reads all of Liked Songs, or throws. */
+export const fetchCompleteLikedSongs = async () => {
+    const { items, missing } = await fetchAllTracksForPlaylist(PLAYLIST_IDS.LIKED_SONGS);
+    if (missing > 0) throw new Error('Spotify did not return all of Liked Songs');
+    return { items };
 };
 
-export const fetchPlaylistTracks = async (token, playlistId, offset = 0, limit = 100) => {
-    const result = await fetchWithRetry(`https://api.spotify.com/v1/playlists/${playlistId}/tracks?offset=${offset}&limit=${limit}`, {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!result.ok) {
-        throw { status: result.status, message: result.statusText };
+/**
+ * Reads every entry of a playlist, or throws. Unlike fetchAllTracksForPlaylist, a failed or
+ * short page is an error, as is the playlist changing while it is being read.
+ */
+export const fetchCompletePlaylist = async (playlistId) => {
+    const readSnapshot = async () => (await requestJson(`/playlists/${playlistId}?fields=snapshot_id`)).snapshot_id;
+
+    const snapshotId = await readSnapshot();
+    const items = [];
+    let total;
+    do {
+        const page = await requestJson(`/playlists/${playlistId}/items?offset=${items.length}&limit=${PLAYLIST_PAGE_SIZE}`);
+        total = page.total;
+        if (!Number.isInteger(total) || !Array.isArray(page.items) || (page.items.length === 0 && items.length < total)) {
+            throw new Error('Spotify did not return the whole playlist');
+        }
+        items.push(...page.items.map(normalizePlaylistEntry));
+    } while (items.length < total);
+
+    if (!snapshotId || items.length !== total || await readSnapshot() !== snapshotId) {
+        throw new Error('The playlist changed while it was being read');
     }
-    return await result.json();
+    return { items, snapshotId };
 };
 
-export const fetchSavedTracks = async (token, offset = 0, limit = 50) => {
-    const result = await fetchWithRetry(`https://api.spotify.com/v1/me/tracks?offset=${offset}&limit=${limit}`, {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!result.ok) {
-        throw { status: result.status, message: result.statusText };
-    }
-    return await result.json();
-};
-
-export const fetchRemainingTracks = async (token, initialTotal, userId = null, playlistId = null, onProgress = null) => {
-    const limit = playlistId ? 100 : 50;
-    const urls = [];
-
-    for (let offset = limit; offset < initialTotal; offset += limit) {
-        const url = playlistId
-            ? `https://api.spotify.com/v1/playlists/${playlistId}/tracks?offset=${offset}&limit=${limit}`
-            : `https://api.spotify.com/v1/me/tracks?offset=${offset}&limit=${limit}`;
-        urls.push({ offset, url });
-    }
-
-    const results = new Array(urls.length);
-    const CONCURRENCY = 5;
-    let loadedExtra = 0;
-
-    for (let i = 0; i < urls.length; i += CONCURRENCY) {
-        const chunk = urls.slice(i, i + CONCURRENCY);
-        const chunkResults = await Promise.all(
-            chunk.map(({ offset, url }) =>
-                fetchWithRetry(url, {
-                    method: "GET", headers: { Authorization: `Bearer ${token}` }
-                })
-                    .then(res => {
-                        if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
-                        return res.json();
-                    })
-                    .then(data => {
-                        const batchItems = data.items || [];
-                        loadedExtra += batchItems.length;
-                        if (typeof onProgress === 'function') {
-                            onProgress(Math.min(limit + loadedExtra, initialTotal), initialTotal);
-                        }
-                        return batchItems;
-                    })
-                    .catch(err => {
-                        logger.warn(`Failed to fetch batch starting at ${offset}`, err);
-                        return [];
-                    })
-            )
-        );
-        chunkResults.forEach((items, idx) => {
-            results[i + idx] = items;
-        });
-    }
-
-    return results.flat().filter(item => item !== null && item !== undefined);
-};
-
-export const fetchArtistsBatch = async (token, artistIds = [], onProgress = null) => {
-    if (!artistIds || artistIds.length === 0) return [];
-    const uniqueIds = Array.from(new Set(artistIds.filter(Boolean)));
-    const chunks = [];
-    for (let i = 0; i < uniqueIds.length; i += 50) {
-        chunks.push(uniqueIds.slice(i, i + 50));
-    }
-
+/** Looks up artists, mainly for their genres. Artists that could not be loaded are left out. */
+export const fetchArtistsBatch = async (artistIds, onProgress = null) => {
+    const ids = [...new Set(artistIds.filter(Boolean))];
     const artists = [];
-    const CONCURRENCY = 5;
-    let classifiedCount = 0;
-    for (let i = 0; i < chunks.length; i += CONCURRENCY) {
-        const group = chunks.slice(i, i + CONCURRENCY);
-        const responses = await Promise.all(
-            group.map(chunk =>
-                fetchWithRetry(`https://api.spotify.com/v1/artists?ids=${chunk.join(',')}`, {
-                    method: "GET", headers: { Authorization: `Bearer ${token}` }
-                })
-                    .then(res => (res.ok ? res.json() : { artists: [] }))
-                    .then(data => {
-                        const batchArtists = data.artists || [];
-                        classifiedCount += chunk.length;
-                        if (typeof onProgress === 'function') {
-                            onProgress(Math.min(classifiedCount, uniqueIds.length), uniqueIds.length);
-                        }
-                        return batchArtists;
-                    })
-                    .catch(err => {
-                        logger.warn('Failed to fetch artists batch', err);
-                        classifiedCount += chunk.length;
-                        if (typeof onProgress === 'function') {
-                            onProgress(Math.min(classifiedCount, uniqueIds.length), uniqueIds.length);
-                        }
-                        return [];
-                    })
-            )
-        );
-        artists.push(...responses.flat().filter(Boolean));
+    let done = 0;
+    for (const group of inBatches(inBatches(ids, LOOKUP_BATCH_SIZE), PARALLEL_REQUESTS)) {
+        await Promise.all(group.map(async (batch) => {
+            try {
+                const answer = await requestJson(`/artists?ids=${batch.join(',')}`);
+                artists.push(...(answer.artists || []).filter(Boolean));
+            } catch (err) {
+                logger.warn('Could not load a group of artists', err);
+            }
+            done += batch.length;
+            onProgress?.(done, ids.length);
+        }));
     }
     return artists;
 };
 
 /**
- * DRY Helper: Fetches all tracks (first page + remaining batches) for either a Playlist or Liked Songs.
+ * Asks Spotify which songs this user can play. An empty `available_markets` list does not answer
+ * that, because Spotify may play another copy of the same song ("track relinking").
+ * Returns a Map of track id to true or false. Songs Spotify gave no answer for are left out.
  */
-export const fetchAllTracksForPlaylist = async (token, playlistId, expectedTotal = null, onProgress = null) => {
-    const isLiked = playlistId === PLAYLIST_IDS.LIKED_SONGS;
-    const firstPage = isLiked
-        ? await fetchSavedTracks(token, 0, 50)
-        : await fetchPlaylistTracks(token, playlistId, 0, 100);
-
-    const total = expectedTotal ?? firstPage.total ?? 0;
-    const pageLimit = isLiked ? 50 : 100;
-    let items = firstPage.items || [];
-
-    if (typeof onProgress === 'function') {
-        onProgress(items.length, total);
-    }
-
-    if (total > pageLimit) {
-        const remaining = await fetchRemainingTracks(
-            token,
-            total,
-            isLiked ? 'me' : null,
-            isLiked ? null : playlistId,
-            onProgress
-        );
-        items = [...items, ...remaining];
-    }
-
-    return items;
-};
-
-export const fetchPlaylist = async (token, playlistId) => {
-    const result = await fetchWithRetry(`https://api.spotify.com/v1/playlists/${playlistId}`, {
-        method: "GET", headers: { Authorization: `Bearer ${token}` }
-    });
-    return await result.json();
-};
-
-export const removeTracksFromPlaylist = async (token, playlistId, trackUris) => {
-    const isLiked = playlistId === PLAYLIST_IDS.LIKED_SONGS;
-    const batchSize = isLiked ? 50 : 100;
-    const batches = [];
-
-    for (let i = 0; i < trackUris.length; i += batchSize) {
-        batches.push(trackUris.slice(i, i + batchSize));
-    }
-
-    for (const batch of batches) {
-        let url;
-        let body;
-
-        if (isLiked) {
-            const ids = batch
-                .map(uri => String(uri).replace(/^spotify:track:/, '').trim())
-                .filter(id => id && !id.startsWith('spotify:'));
-            if (ids.length === 0) continue;
-            url = `https://api.spotify.com/v1/me/tracks?ids=${encodeURIComponent(ids.join(','))}`;
-            body = { ids };
-        } else {
-            url = `https://api.spotify.com/v1/playlists/${playlistId}/tracks`;
-            body = { tracks: batch.map(uri => ({ uri })) };
+export const fetchPlayability = async (trackIds) => {
+    const playability = new Map();
+    for (const batch of inBatches(trackIds, LOOKUP_BATCH_SIZE)) {
+        let tracks;
+        try {
+            ({ tracks = [] } = await requestJson(`/tracks?ids=${batch.join(',')}&market=from_token`));
+        } catch (err) {
+            logger.warn('Could not check which songs are playable', err);
+            break;
         }
-
-        const result = await fetchWithRetry(url, {
-            method: "DELETE",
-            headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(body)
+        // Matched by position: when Spotify plays another copy, the answer carries that copy's id
+        batch.forEach((id, idx) => {
+            if (typeof tracks[idx]?.is_playable === 'boolean') playability.set(id, tracks[idx].is_playable);
         });
-
-        if (!result.ok) {
-            throw { status: result.status, message: result.statusText };
-        }
     }
-
-    return true;
-};
-
-export const createPlaylist = async (token, userId, name, description, isPublic = false) => {
-    const result = await fetchWithRetry(`https://api.spotify.com/v1/users/${userId}/playlists`, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-            name,
-            description,
-            public: isPublic
-        })
-    });
-    if (!result.ok) throw { status: result.status, message: result.statusText };
-    return await result.json();
-};
-
-export const addTracksToPlaylist = async (token, playlistId, trackUris) => {
-    const isLiked = playlistId === PLAYLIST_IDS.LIKED_SONGS;
-    const batchSize = isLiked ? 50 : 100;
-    const batches = [];
-    for (let i = 0; i < trackUris.length; i += batchSize) {
-        batches.push(trackUris.slice(i, i + batchSize));
-    }
-
-    for (const batch of batches) {
-        let url;
-        let method;
-        let body;
-
-        if (isLiked) {
-            const ids = batch
-                .map(uri => String(uri).replace(/^spotify:track:/, '').trim())
-                .filter(id => id && !id.startsWith('spotify:'));
-            if (ids.length === 0) continue;
-            url = `https://api.spotify.com/v1/me/tracks?ids=${encodeURIComponent(ids.join(','))}`;
-            method = "PUT";
-            body = { ids };
-        } else {
-            url = `https://api.spotify.com/v1/playlists/${playlistId}/tracks`;
-            method = "POST";
-            body = { uris: batch };
-        }
-
-        const result = await fetchWithRetry(url, {
-            method,
-            headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(body)
-        });
-        if (!result.ok) throw { status: result.status, message: result.statusText };
-    }
-    return true;
+    return playability;
 };
 
 /**
- * Searches Spotify catalog for playable tracks matching the given query (ISRC or title/artist).
- * Uses market=from_token so Spotify returns playability for the authenticated user's region.
+ * Searches Spotify's catalog (by ISRC, or by title and artist). `market=from_token` makes Spotify
+ * say which results this user can play.
  */
-export const searchTracks = async (token, query, limit = 10) => {
-    if (!query || !String(query).trim()) return [];
-    const res = await fetchWithRetry(
-        `https://api.spotify.com/v1/search?type=track&market=from_token&limit=${limit}&q=${encodeURIComponent(String(query).trim())}`,
-        { method: "GET", headers: { Authorization: `Bearer ${token}` } }
+export const searchTracks = async (query, limit = SEARCH_MAX_LIMIT) => {
+    const text = String(query || '').trim();
+    if (!text) return [];
+    const data = await requestJson(
+        `/search?type=track&market=from_token&limit=${Math.min(limit, SEARCH_MAX_LIMIT)}&q=${encodeURIComponent(text)}`
     );
-    if (!res.ok) throw { status: res.status, message: res.statusText };
-    const data = await res.json();
     return data?.tracks?.items || [];
 };
 
-/**
- * Permanently replaces/reorders all tracks in a playlist with the given ordered URI list.
- * Uses PUT for the first 100 URIs, then appends any remaining batches via POST.
- */
-export const replacePlaylistTracks = async (token, playlistId, trackUris = []) => {
-    const validUris = (trackUris || []).filter(Boolean);
-    const firstBatch = validUris.slice(0, 100);
+/** `timeRange` is 'short_term', 'medium_term' or 'long_term'. */
+export const fetchTopTracks = async (timeRange, limit = 50) => {
+    const data = await requestJson(`/me/top/tracks?time_range=${timeRange}&limit=${limit}`);
+    return (data.items || []).map(track => ({ track, added_at: null }));
+};
 
-    const putRes = await fetchWithRetry(`https://api.spotify.com/v1/playlists/${playlistId}/tracks`, {
-        method: "PUT",
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ uris: firstBatch })
-    });
-    if (!putRes.ok) throw { status: putRes.status, message: putRes.statusText };
+export const fetchTopArtists = async (timeRange, limit = 50) =>
+    (await requestJson(`/me/top/artists?time_range=${timeRange}&limit=${limit}`)).items || [];
 
-    if (validUris.length > 100) {
-        await addTracksToPlaylist(token, playlistId, validUris.slice(100));
+export const fetchRecentlyPlayed = async (limit = 50) => {
+    const data = await requestJson(`/me/player/recently-played?limit=${limit}`);
+    return (data.items || []).map(entry => ({ track: entry.track, added_at: entry.played_at || null }));
+};
+
+// =============================================================================
+// Changing the library
+// =============================================================================
+
+export const createPlaylist = async (name, description, isPublic = false) =>
+    normalizePlaylist(await requestJson('/me/playlists', {
+        method: 'POST',
+        body: { name, description, public: isPublic }
+    }));
+
+const changeLikedSongs = async (method, trackUris) => {
+    for (const batch of inBatches(toTrackUris(trackUris), LIBRARY_BATCH_SIZE)) {
+        await requestJson(`/me/library?uris=${batch.map(encodeURIComponent).join(',')}`, { method });
     }
-    return true;
 };
 
-/**
- * Fetches the authenticated user's top tracks (short_term, medium_term, or long_term).
- */
-export const fetchTopTracks = async (token, timeRange = 'short_term', limit = 50) => {
-    const res = await fetchWithRetry(
-        `https://api.spotify.com/v1/me/top/tracks?time_range=${encodeURIComponent(timeRange)}&limit=${limit}`,
-        { method: "GET", headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) throw { status: res.status, message: res.statusText };
-    const data = await res.json();
-    const rawTracks = data.items || [];
-    return {
-        items: rawTracks.map(track => ({
-            track,
-            added_at: null
-        })),
-        total: data.total ?? rawTracks.length
-    };
+export const addTracksToPlaylist = async (playlistId, trackUris) => {
+    if (playlistId === PLAYLIST_IDS.LIKED_SONGS) return changeLikedSongs('PUT', trackUris);
+    for (const uris of inBatches(trackUris, PLAYLIST_BATCH_SIZE)) {
+        await requestJson(`/playlists/${playlistId}/items`, { method: 'POST', body: { uris } });
+    }
 };
 
-/**
- * Fetches the authenticated user's top artists (short_term, medium_term, or long_term).
- */
-export const fetchTopArtists = async (token, timeRange = 'short_term', limit = 20) => {
-    const res = await fetchWithRetry(
-        `https://api.spotify.com/v1/me/top/artists?time_range=${encodeURIComponent(timeRange)}&limit=${limit}`,
-        { method: "GET", headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) throw { status: res.status, message: res.statusText };
-    const data = await res.json();
-    return data.items || [];
-};
-
-/**
- * Fetches the authenticated user's 50 most recently played tracks.
- */
-export const fetchRecentlyPlayed = async (token, limit = 50) => {
-    const res = await fetchWithRetry(
-        `https://api.spotify.com/v1/me/player/recently-played?limit=${limit}`,
-        { method: "GET", headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) throw { status: res.status, message: res.statusText };
-    const data = await res.json();
-    const rawItems = data.items || [];
-    return {
-        items: rawItems.map(entry => ({
-            track: entry.track,
-            added_at: entry.played_at || null
-        })),
-        total: rawItems.length
-    };
-};
-
-export const buildGlobalTrackMap = async (token, userId, onProgress) => {
-    let allPlaylists = [];
-    let nextUrl = `https://api.spotify.com/v1/me/playlists?limit=50`;
-
-    while (nextUrl) {
-        const res = await fetchWithRetry(nextUrl, {
-            method: "GET", headers: { Authorization: `Bearer ${token}` }
+/** Removes every copy of the given songs. */
+export const removeTracksFromPlaylist = async (playlistId, trackUris) => {
+    if (playlistId === PLAYLIST_IDS.LIKED_SONGS) return changeLikedSongs('DELETE', trackUris);
+    for (const batch of inBatches(trackUris, PLAYLIST_BATCH_SIZE)) {
+        await requestJson(`/playlists/${playlistId}/items`, {
+            method: 'DELETE',
+            body: { items: batch.map(uri => ({ uri })) }
         });
-        const data = await res.json();
-        allPlaylists = [...allPlaylists, ...(data.items || [])];
-        nextUrl = data.next;
     }
+};
 
-    const trackMap = {};
-    const totalPlaylists = allPlaylists.length;
-    let processed = 0;
-
-    const BATCH_SIZE = 3;
-    for (let i = 0; i < totalPlaylists; i += BATCH_SIZE) {
-        const batch = allPlaylists.slice(i, i + BATCH_SIZE);
-
-        await Promise.all(batch.map(async (playlist) => {
-            try {
-                const items = await fetchAllTracksForPlaylist(token, playlist.id, playlist.tracks?.total);
-                items.forEach(item => {
-                    if (item && item.track && item.track.uri) {
-                        const uri = item.track.uri;
-                        if (!trackMap[uri]) trackMap[uri] = new Set();
-                        trackMap[uri].add(playlist.name);
-                    }
-                });
-            } catch (err) {
-                logger.warn(`Failed to scan playlist ${playlist.name}`, err);
-            }
-        }));
-
-        processed += batch.length;
-        if (onProgress) onProgress(processed, totalPlaylists);
-    }
-
-    try {
-        if (onProgress) onProgress(processed, totalPlaylists + 1);
-        const likedItems = await fetchAllTracksForPlaylist(token, PLAYLIST_IDS.LIKED_SONGS);
-        likedItems.forEach(item => {
-            if (item && item.track && item.track.uri) {
-                const uri = item.track.uri;
-                if (!trackMap[uri]) trackMap[uri] = new Set();
-                trackMap[uri].add("Liked Songs");
-            }
-        });
-    } catch (err) {
-        logger.warn("Failed to scan Liked Songs", err);
-    }
-
-    const resultMap = {};
-    Object.keys(trackMap).forEach(uri => {
-        resultMap[uri] = Array.from(trackMap[uri]);
+/**
+ * Moves a block of songs within a playlist. This request cannot add or remove songs.
+ * Returns the playlist's new snapshot id.
+ */
+export const movePlaylistItems = async (playlistId, { rangeStart, insertBefore, rangeLength }, snapshotId) => {
+    const answer = await requestJson(`/playlists/${playlistId}/items`, {
+        method: 'PUT',
+        body: {
+            range_start: rangeStart,
+            insert_before: insertBefore,
+            range_length: rangeLength,
+            snapshot_id: snapshotId
+        }
     });
-
-    return resultMap;
+    return answer.snapshot_id;
 };
