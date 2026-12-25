@@ -67,47 +67,15 @@ npm test
 NODE_OPTIONS="--max-old-space-size=768" npm run build
 
 echo "--- [5/6] Configuring Nginx (Option A: Static dist + API Reverse Proxy) ---"
-sudo tee /etc/nginx/sites-available/toolify > /dev/null <<'NGINX_EOF'
-server {
-    server_name toolify.ddns.net;
-
-    root /home/ubuntu/spotifytoolkit/client/dist;
-    index index.html;
-
-    # Backend OAuth & API routes proxied to Express on port 8888
-    location ~ ^/(login|callback|refresh_token|health|api/auth)(/.*)?$ {
-        proxy_pass http://127.0.0.1:8888;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # SPA Static Frontend
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    listen 443 ssl; # managed by Certbot
-    ssl_certificate /etc/letsencrypt/live/toolify.ddns.net/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/toolify.ddns.net/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
-}
-
-server {
-    if ($host = toolify.ddns.net) {
-        return 301 https://$host$request_uri;
-    } # managed by Certbot
-
-    listen 80;
-    server_name toolify.ddns.net;
-    return 404; # managed by Certbot
-}
-NGINX_EOF
-
-sudo nginx -t
+SITE=/etc/nginx/sites-available/toolify
+sudo cp "$SITE" /tmp/toolify.before 2>/dev/null || true
+sudo cp /home/ubuntu/spotifytoolkit/.agents/skills/vm-deploy/nginx/toolify.conf "$SITE"
+if ! sudo nginx -t; then
+    # The live site still runs with the old file. A restart of the VM would not start with a broken one
+    echo "The new Nginx settings are not valid, so the old ones stay."
+    if [ -f /tmp/toolify.before ]; then sudo cp /tmp/toolify.before "$SITE"; fi
+    exit 1
+fi
 sudo certbot renew --non-interactive || true
 sudo systemctl reload nginx
 
