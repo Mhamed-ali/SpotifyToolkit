@@ -128,7 +128,7 @@ const readAndMatch = async ({ provider }, playlistId, loadedItems) => {
     return { items, pairs: matches ? new Map(loadedItems.map((item, i) => [item, known[i]])) : null };
 };
 
-const removeFromLikedSongs = async ({ provider, backup }, { playlist, loadedItems, keys, action }) => {
+const removeFromLikedSongs = async ({ provider, backup }, { playlist, loadedItems, keys, action, isIncomplete }) => {
     const uris = [...new Set(loadedItems.filter(i => keys.has(i._selectionKey)).map(uriOf))];
     backup({ action, playlistId: playlist.id, playlistName: playlist.name, uris });
 
@@ -146,7 +146,7 @@ const removeFromLikedSongs = async ({ provider, backup }, { playlist, loadedItem
     return {
         status: error ? 'failed' : 'done',
         changed: removed.size,
-        items: loadedItems.filter(item => !removed.has(uriOf(item))),
+        items: isIncomplete ? null : loadedItems.filter(item => !removed.has(uriOf(item))),
         error
     };
 };
@@ -270,8 +270,8 @@ const runJobs = async (jobs, change) => {
 /**
  * `ctx` is `{ provider, backup, onProgress }`. `backup(entry)` throws if it cannot save.
  * `onProgress(done, total)` counts the moves that put songs back in order, one request each.
- * Each job is `{ playlist, loadedItems, keys }`, where `keys` holds the `_selectionKey` of every
- * entry to remove. In results, `items` is the playlist's new contents, or null if unknown.
+ * Each job is `{ playlist, loadedItems, keys, isIncomplete }`, where `keys` holds the `_selectionKey` of every
+ * entry to remove, and `isIncomplete` says that not all songs were loaded. In results, `items` is the playlist's new contents, or null if unknown.
  */
 export const removeSongs = (ctx, jobs, action = 'Remove') =>
     runJobs(jobs, job => (isLikedSongs(job.playlist.id) ? removeFromLikedSongs : removeFromPlaylist)(ctx, { ...job, action }));

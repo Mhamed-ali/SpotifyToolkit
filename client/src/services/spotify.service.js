@@ -66,7 +66,9 @@ const callSpotify = async (path, { method = 'GET', body } = {}) => {
                 continue;
             } catch (err) {
                 logger.warn('Could not renew the Spotify access token', err);
-                return response;
+                if (err.status === 401) return response;
+                // The login may still be good, so this is not the 401 that Spotify sent
+                throw Object.assign(new Error('Your Spotify login could not be renewed'), { status: err.status });
             }
         }
 

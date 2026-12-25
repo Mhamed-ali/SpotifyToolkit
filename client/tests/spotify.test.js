@@ -52,11 +52,15 @@ test('Login: the app hears once that the login has ended, and stops asking Spoti
 
 test('Login: a server that is down for a moment does not log the user out', async () => {
     let ended = 0;
+    let isDown = true;
     const stopListening = onSessionEnded(() => ended++);
-    await withSpotify(() => reply({}, 401), async () => {
-        await assert.rejects(spotify.fetchProfile(), { status: 401 });
+    await withSpotify((url, { headers }) => (headers.Authorization === 'Bearer token-1' ? reply({}, 401) : reply({ id: 'me' })), async () => {
+        // Not 401, which the app takes for a login that has ended
+        await assert.rejects(spotify.fetchProfile(), { status: 502, message: 'Your Spotify login could not be renewed' });
         assert.equal(getAccessToken(), 'token-1');
-    }, { session: () => reply({}, 502) });
+        isDown = false;
+        assert.deepEqual(await spotify.fetchProfile(), { id: 'me' });
+    }, { session: () => (isDown ? reply({}, 502) : reply({ access_token: 'token-2' })) });
     stopListening();
     assert.equal(ended, 0);
 });
