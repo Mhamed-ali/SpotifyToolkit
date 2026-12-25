@@ -248,3 +248,19 @@ test('Nothing moves when the device asks for less motion', async ({ app, page })
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(await moving()).toBe(0);
 });
+
+test('The page runs no scripts but its own, and sends nothing to other sites', async ({ app, page }) => {
+    await page.route('https://example.com/', route => route.fulfill({ body: 'received' }));
+    await app.start(library());
+    const answers = await page.evaluate(async () => {
+        const script = document.createElement('script');
+        script.textContent = 'window.isStranger = true';
+        document.head.append(script);
+        const sent = await fetch('https://example.com/', { mode: 'no-cors' }).then(() => 'sent', () => 'refused');
+        return { isStranger: window.isStranger ?? false, sent };
+    });
+    expect(answers).toEqual({ isStranger: false, sent: 'refused' });
+    // These are the only ones that a test may cause
+    expect(app.errors.join()).toContain('inline script');
+    app.errors = [];
+});
