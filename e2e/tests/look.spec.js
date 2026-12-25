@@ -10,8 +10,8 @@ const awkward = () => library({
     liked: [YELLOW, song('حبيبي يا نور العين', 'عمرو دياب'), song('Supercalifragilisticexpialidocious'.repeat(4), 'An Artist With A Long Name That Goes On And On')],
     playlists: {
         'Mix': [YELLOW, YELLOW, NOSS],
-        'أغاني قديمة جدا من أيام زمان': [NOSS],
-        'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW]
+        'أغاني قديمة جدا من أيام زمان': [NOSS, NOSS],
+        'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW, YELLOW]
     }
 });
 
@@ -114,7 +114,8 @@ for (const [skin, colorScheme] of LOOKS) {
         await app.start(awkward(), inSkin(skin));
         await app.go('Duplicates');
         await page.getByText('How duplicates are found').click();
-        await app.expectGoodLayout('the options for duplicates');
+        await app.playlistHeading(/^A playlist with a name/).click();
+        await app.expectGoodLayout('the options for duplicates, and a closed playlist');
         await app.go('Top songs');
         for (const view of ['Artists', 'Genres']) {
             await app.button(view, { exact: true }).click();

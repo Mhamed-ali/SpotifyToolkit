@@ -58,7 +58,7 @@ function Tags({ item, rank, reason, duplicate, replacement, isLocked, isSolved, 
  */
 const SongRow = memo(function SongRow({
     item, isTicked, rank, reason, duplicate, replacement, isLocked, isSolved, searchState, playingId, isBusy, hasLargeCover,
-    onToggle, onPreview, onReplace
+    hidesPlaylists, onToggle, onPreview, onReplace
 }) {
     const { track } = item;
     const images = track.album?.images || [];
@@ -92,7 +92,7 @@ const SongRow = memo(function SongRow({
                     <Tags item={item} rank={rank} reason={reason} duplicate={duplicate} replacement={replacement} isLocked={isLocked} isSolved={isSolved} searchState={searchState} />
                 </span>
             </span>
-            <PlaylistNames names={playlists} />
+            {hidesPlaylists ? <span className="song-playlists" /> : <PlaylistNames names={playlists} />}
             <span className="song-time">{formatDuration(track.duration_ms)}</span>
             {searchState === 'no-match' && (
                 <span className="song-actions" onClick={e => e.stopPropagation()}>

@@ -16,7 +16,7 @@ import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
 import { planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
-import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, markArabic, mergeCopies } from '../src/services/trackViews.js';
+import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, groupByPlaylist, markArabic, mergeCopies } from '../src/services/trackViews.js';
 import { describeAgo, describeDate, extractReleaseYear, formatDuration, plural, toDay } from '../src/utils/formatters.js';
 import { pickImage } from '../src/utils/images.js';
 import { normalizeRecordingTitle, normalizeTitle, remasterOf } from '../src/utils/textMatch.js';
@@ -247,6 +247,22 @@ test('Views: unsorted songs are liked, and in none of the playlists the user own
         ...loaded('theirs', [song('b')])
     ];
     assert.deepEqual(idsOf(findUnsorted(tracks, playlist => playlist.id === 'mine')), ['b', 'c']);
+});
+
+test('Songs by playlist: every song is there, in the order of the playlists and of the list', () => {
+    const [a, b, c, d] = [
+        ...loaded('q', [song('a'), song('b')]),
+        ...loaded(PLAYLIST_IDS.LIKED_SONGS, [song('c')]),
+        ...loaded('p', [song('d')])
+    ];
+    const playlists = [createLikedSongs(4), { id: 'empty' }, { id: 'p' }, { id: 'q' }];
+    const groups = groupByPlaylist([b, d, c, a], playlists);
+    assert.deepEqual(groups.map(({ playlist, tracks }) => [playlist.id, idsOf(tracks)]), [
+        [PLAYLIST_IDS.LIKED_SONGS, ['c']],
+        ['p', ['d']],
+        ['q', ['b', 'a']]
+    ]);
+    assert.deepEqual(groupByPlaylist([], playlists), []);
 });
 
 test('Duplicates: within one playlist or across them, by id or by title, artist and length', () => {

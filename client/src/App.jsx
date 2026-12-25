@@ -10,6 +10,7 @@ import Notices from './components/Notices';
 import { ArabicOptions, DuplicateOptions } from './components/OptionsPanel';
 import PageHeader from './components/PageHeader';
 import PhoneTabs from './components/PhoneTabs';
+import PlaylistGroups from './components/PlaylistGroups';
 import { ArtistRanking, GenreRanking } from './components/Ranking';
 import ScanBar from './components/ScanBar';
 import SelectionBar from './components/SelectionBar';
@@ -57,7 +58,7 @@ import { listChanges } from './services/playlistBackups';
 import { isShuffle } from './services/playlistOrder';
 import { describeScan } from './services/scanStatus';
 import { canBeRule, createRule, describeRule, findNewSongs, markUpdated } from './services/smartPlaylists';
-import { NO_FILTERS } from './services/trackViews';
+import { NO_FILTERS, groupByPlaylist } from './services/trackViews';
 import { createClientLogger } from './utils/logger';
 
 const logger = createClientLogger('App');
@@ -287,6 +288,12 @@ function App() {
     const shownTracks = useMemo(() => (filters.onlyUnavailable && solvedIds.size > 0
         ? views.shownTracks.filter(item => !solvedIds.has(item.track.id))
         : views.shownTracks), [filters.onlyUnavailable, solvedIds, views.shownTracks]);
+    // Copies within each playlist are listed by playlist. One playlist alone needs no heading
+    const isGrouped = workflow === 'duplicates' && options.scope === 'per' && scopePlaylists.length > 1;
+    const playlistGroups = useMemo(
+        () => (isGrouped ? groupByPlaylist(shownTracks, scopePlaylists) : null),
+        [isGrouped, shownTracks, scopePlaylists]
+    );
 
     const duplicateStatus = workflow === 'duplicates' ? views.duplicateStatus : null;
     const { isTicked, selected: selectedTracks, toggle: toggleTrack, tickAllShown, clear: clearTicks } = useTicks({ shownTracks, duplicateStatus });
@@ -566,6 +573,23 @@ function App() {
     const pageText = workflow === 'top50' ? topText : PAGE_TEXT[workflow];
     const isSongPage = workflow !== 'home' && workflow !== 'smart' && (topView === null || topView === 'songs');
     const openMenu = () => setIsMenuOpen(true);
+    // A new key starts the list again from the top
+    const listKey = `${workflow} ${[...scopeIds].join()} ${filters.arabicView}`;
+    const listProps = {
+        isLoading: isViewLoading,
+        emptyText,
+        showReasons: isArabicView,
+        isTicked,
+        duplicateStatus,
+        ranks: songRanks,
+        replacementSearch,
+        playingId: previewTrack?.id,
+        isBusy,
+        hasLargeCovers: findSkin(appearance.skin).hasLargeCovers,
+        onToggle: toggleTrack,
+        onPreview: setPreviewTrack,
+        onReplace: replaceOne
+    };
 
     const unavailableCount = (isLoadingSongs ? everySong : toFix).filter(item => isTrackUnplayableOrLocal(item) && !item.track.is_local).length;
     const homeTasks = [
@@ -824,23 +848,9 @@ function App() {
                             isAllSelected={isAllSelected}
                             onToggleAll={() => tickAllShown(!isAllSelected)}
                         />
-                        <SongList
-                            key={`${workflow} ${[...scopeIds].join()} ${filters.arabicView}`}
-                            tracks={shownTracks}
-                            isLoading={isViewLoading}
-                            emptyText={emptyText}
-                            showReasons={isArabicView}
-                            isTicked={isTicked}
-                            duplicateStatus={duplicateStatus}
-                            ranks={songRanks}
-                            replacementSearch={replacementSearch}
-                            playingId={previewTrack?.id}
-                            isBusy={isBusy}
-                            hasLargeCovers={findSkin(appearance.skin).hasLargeCovers}
-                            onToggle={toggleTrack}
-                            onPreview={setPreviewTrack}
-                            onReplace={replaceOne}
-                        />
+                        {playlistGroups
+                            ? <PlaylistGroups key={listKey} groups={playlistGroups} {...listProps} />
+                            : <SongList key={listKey} tracks={shownTracks} {...listProps} />}
                     </>
                 )}
 

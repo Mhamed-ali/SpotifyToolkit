@@ -59,6 +59,7 @@ client/src/
 │   ├── Fact, ColumnChart, BarList, Shelf, PlayableCover   # A number with its explanation, charts, a row of pictures, a cover that plays
 │   ├── Ranking, RankChange       # Top artists and genres, and what moved
 │   ├── SongToolbar, SongList, SongRow, SelectionBar   # The list, and what to do with ticked songs
+│   ├── PlaylistGroups            # The list by playlist, for duplicates within each playlist
 │   ├── Button, SegmentedControl, Modal                # Building blocks
 │   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme
 ├── hooks/

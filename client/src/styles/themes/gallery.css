@@ -316,6 +316,15 @@
         border: 0;
     }
 
+    .song-group h2 button {
+        border-color: transparent;
+        border-radius: var(--radius);
+    }
+
+    .song-group .songs {
+        margin-top: 4px;
+    }
+
     .song {
         border: 0;
         border-radius: 14px;
@@ -432,6 +441,10 @@
 
         .overview-text strong {
             font-size: 76px;
+        }
+
+        .song-group h2 button {
+            border-radius: 0;
         }
 
         .song {

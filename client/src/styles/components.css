@@ -628,8 +628,10 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     cursor: pointer;
 }
 
-.options summary::before {
+.options summary::before,
+.song-group h2 button::before {
     content: '';
+    flex: none;
     width: 7px;
     height: 7px;
     margin-inline-end: 2px;
@@ -638,7 +640,8 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     transform: rotate(-45deg);
 }
 
-.options[open] summary::before { transform: rotate(45deg); }
+.options[open] summary::before,
+.song-group [aria-expanded='true']::before { transform: rotate(45deg); }
 .options summary::-webkit-details-marker { display: none; }
 
 .options-grid {
@@ -840,6 +843,38 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     gap: 10px;
     padding: 8px;
 }
+
+/* Songs under the name of their playlist */
+.song-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: -8px;
+}
+
+.song-groups-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.song-group h2 button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow-wrap: anywhere;
+}
+
+.song-group h2 button:hover { background: var(--hover); }
+.song-group h2 [aria-expanded='true'] { border-end-start-radius: 0; border-end-end-radius: 0; }
+.song-group h2 .note { flex: none; font-family: var(--font-text); font-weight: 400; letter-spacing: 0; }
+.song-group .songs { margin-top: 0; border-top: 0; }
 
 /* The bars at the bottom */
 .selection-bar {
@@ -1185,6 +1220,10 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     .song-playlists { grid-row: 2; grid-column: 3; font-size: 13px; }
     .tooltip { inset-inline: 0 auto; }
     .song-actions { grid-column: 3 / -1; }
+
+    /* As wide as the songs */
+    .song-group h2 { margin-inline: -16px; }
+    .song-group h2 button { border-inline: 0; border-radius: 0; }
 
     .selection-bar { justify-content: space-between; }
 

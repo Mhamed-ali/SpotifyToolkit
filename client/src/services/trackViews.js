@@ -52,6 +52,21 @@ export const findUnsorted = (tracks, isOwn) => {
     return comparePlaylistTracks(liked, sorted, 'diff');
 };
 
+/**
+ * The songs under the playlist they are in, as `{ playlist, tracks }`. The playlists are in the order of
+ * `playlists`, and the songs keep theirs.
+ */
+export const groupByPlaylist = (tracks, playlists) => {
+    const groups = new Map();
+    tracks.forEach(item => {
+        const { sourcePlaylist } = item;
+        if (!groups.has(sourcePlaylist.id)) groups.set(sourcePlaylist.id, { playlist: sourcePlaylist, tracks: [] });
+        groups.get(sourcePlaylist.id).tracks.push(item);
+    });
+    const places = new Map(playlists.map(({ id }, i) => [id, i]));
+    return [...groups.values()].sort((a, b) => places.get(a.playlist.id) - places.get(b.playlist.id));
+};
+
 export const NO_FILTERS = {
     search: '',
     arabicView: 'arabic', // 'arabic' | 'other', in Arabic songs only

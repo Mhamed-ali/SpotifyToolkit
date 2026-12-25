@@ -8,11 +8,12 @@ const MORE_ROWS = 250;
 /**
  * The songs of the open tool. Shows the first rows only, until the user asks for more; give it a
  * new `key` to start again. `duplicateStatus` maps selection keys to 'KEEP' or 'REMOVE', and `ranks`
- * maps them to places in a ranking. Both can be null.
+ * maps them to places in a ranking. Both can be null. `hidesPlaylists` leaves out the names of the
+ * playlists, for a list that is under one already.
  */
 function SongList({
     tracks, isLoading, emptyText, showReasons, isTicked, duplicateStatus, ranks, replacementSearch, playingId, isBusy,
-    hasLargeCovers = false, onToggle, onPreview, onReplace
+    hasLargeCovers = false, hidesPlaylists = false, onToggle, onPreview, onReplace
 }) {
     const [limit, setLimit] = useState(FIRST_ROWS);
 
@@ -48,6 +49,7 @@ function SongList({
                         playingId={playingId}
                         isBusy={isBusy}
                         hasLargeCover={hasLargeCovers}
+                        hidesPlaylists={hidesPlaylists}
                         onToggle={onToggle}
                         onPreview={onPreview}
                         onReplace={onReplace}

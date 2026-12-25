@@ -150,6 +150,60 @@ test('Duplicates: the options decide what counts as a copy', async ({ app }) => 
     await expect(app.count).toHaveText('3');
 });
 
+test('Duplicates: copies in each playlist are listed by playlist, and a playlist can be closed', async ({ app, page }) => {
+    await app.start(library({
+        liked: [HELLO, KIFAK, HELLO],
+        playlists: { Mix: [YELLOW, NOSS, YELLOW, YELLOW], Party: [NOSS], Calm: [NOUR, NOUR] }
+    }));
+    await app.go('Duplicates');
+    const headings = page.getByRole('main').getByRole('heading', { level: 2 });
+    await expect(headings).toHaveText([/^Liked Songs1 of 2 selected$/, /^Mix2 of 3 selected$/, /^Calm1 of 2 selected$/]);
+    await expect(app.titles).toHaveText(['Hello', 'Hello', 'Yellow', 'Yellow', 'Yellow', 'Nour El Ain', 'Nour El Ain']);
+
+    // A closed playlist keeps its ticks, also when the list changes
+    await app.playlistHeading('Mix').click();
+    await expect(app.playlistHeading('Mix')).toHaveAttribute('aria-expanded', 'false');
+    await expect(app.titles).toHaveText(['Hello', 'Hello', 'Nour El Ain', 'Nour El Ain']);
+    await expect(page.getByTestId('selected')).toHaveText('4 of 7 selected');
+    await page.getByLabel('Search songs').fill('nothing like this');
+    await expect(page.getByText('No songs match these filters.')).toBeVisible();
+    await page.getByLabel('Search songs').fill('yellow');
+    await expect(headings).toHaveText([/^Mix2 of 3 selected$/]);
+    await expect(app.titles).toHaveCount(0);
+    await page.getByLabel('Search songs').fill('');
+    await app.button('Select all').click();
+    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
+    await app.button('Select none').click();
+    await expect(app.playlistHeading('Mix')).toContainText('0 of 3 selected');
+
+    await app.button('Collapse all').click();
+    await expect(app.titles).toHaveCount(0);
+    await app.button('Expand all').click();
+    await expect(app.titles).toHaveCount(7);
+
+    // There is nothing to group across playlists, or in one playlist
+    await page.getByText('How duplicates are found').click();
+    await app.button('Across playlists').click();
+    await expect(app.titles).toHaveCount(9);
+    await expect(app.playlistHeading('Mix')).toHaveCount(0);
+    await app.button('Each playlist').click();
+    await expect(app.playlistHeading('Mix')).toBeVisible();
+    await app.choosePlaylist('Mix');
+    await expect(app.titles).toHaveText(['Yellow', 'Yellow', 'Yellow']);
+    await expect(app.playlistHeading('Mix')).toHaveCount(0);
+});
+
+test('Duplicates: the extra copies in a closed playlist are removed too, as its heading says', async ({ app }) => {
+    await app.start(library({ playlists: { Mix: [YELLOW, NOSS, YELLOW], Calm: [NOUR, NOUR] } }));
+    await app.go('Duplicates');
+    await app.playlistHeading('Mix').click();
+    await app.withSelection('Remove');
+    await app.dialog.getByRole('button', { name: 'Remove 2 from 2 playlists' }).click();
+    await expect(app.toast).toContainText('Removed 2 songs');
+    expect(app.spotify.names('Mix')).toEqual(['Yellow', 'Ah W Noss']);
+    expect(app.spotify.names('Calm')).toEqual(['Nour El Ain']);
+});
+
 test('Duplicates: remasters can be kept, and the original release can stay', async ({ app, page }) => {
     const album = (year) => ({ album: { id: `a${year}`, name: 'Album', release_date: `${year}-06-26`, images: [] } });
     const remaster = song('Yellow - 2011 Remaster', 'Coldplay', { ...album(2000), added: '2015-01-01T00:00:00Z' });

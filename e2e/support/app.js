@@ -140,6 +140,11 @@ class App {
         await this.expectGoodLayout('a chosen day');
     }
 
+    /** The heading of a playlist in Duplicates, which closes and opens it. */
+    playlistHeading(name) {
+        return this.page.getByRole('main').getByRole('heading', { level: 2 }).getByRole('button', { name });
+    }
+
     row(title) {
         return this.page.getByRole('listitem').filter({ has: this.page.getByTestId('title').getByText(title, { exact: true }) });
     }

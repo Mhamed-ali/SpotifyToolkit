@@ -121,7 +121,7 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await app.start(library({
             playlists: {
                 Mix: [YELLOW, YELLOW, NOSS],
-                'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW]
+                'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW, YELLOW]
             }
         }), inSkin(skin));
         for (const tool of TOOLS) {
@@ -154,7 +154,8 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await app.start(library(), inSkin(skin));
         await app.go('Duplicates');
         await page.getByText('How duplicates are found').click();
-        await app.expectGoodLayout('the options for duplicates');
+        await app.playlistHeading('Mix').click();
+        await app.expectGoodLayout('the options for duplicates, and a closed playlist');
         await app.go('Top songs');
         for (const view of ['Artists', 'Genres']) {
             await app.button(view, { exact: true }).click();

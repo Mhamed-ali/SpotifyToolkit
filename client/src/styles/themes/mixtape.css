@@ -324,6 +324,15 @@
             var(--surface);
     }
 
+    .song-group h2 button {
+        border: 0;
+    }
+
+    .song-group .songs {
+        border-start-start-radius: 0;
+        border-start-end-radius: 0;
+    }
+
     .song:last-child {
         border-bottom: 0;
         border-radius: 0 0 6px 6px;

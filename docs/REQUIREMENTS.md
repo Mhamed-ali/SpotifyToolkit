@@ -60,6 +60,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-4.3 (Per-List vs. Cross-List Scope):**
   - **Per-List (`per` — Default):** Detects duplicates only within the same playlist.
   - **Cross-List (`cross`):** Detects duplicates across all playlists in the active scope.
+  - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its songs are selected.
 - **FR-4.4 (Playable-First Smart Keep Strategy):**
   - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of the chosen strategy.
   - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).

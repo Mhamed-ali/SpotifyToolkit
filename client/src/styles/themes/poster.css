@@ -381,6 +381,10 @@
         border: 0;
     }
 
+    .song-group h2 button {
+        border-width: 0 0 1px;
+    }
+
     .song {
         padding-inline: 14px;
     }
