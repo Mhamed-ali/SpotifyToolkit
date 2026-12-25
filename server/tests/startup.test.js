@@ -116,14 +116,15 @@ test('Two addresses with different hosts are named in the log, because the login
     });
 });
 
-test('A request that is not valid JSON is refused without naming folders of the server', { todo: 'Known bug: the answer holds file paths' }, async () => {
+test('A broken request gets a short answer, without the folders of the server', async () => {
     await withServer({}, async ({ port }) => {
-        const answer = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: '{'
-        });
-        assert.ok(answer.status >= 400);
-        assert.ok(!(await answer.text()).includes('node_modules'));
+        const ask = (path, options) => fetch(`http://127.0.0.1:${port}${path}`, options);
+        // The server reads no bodies, so a broken one changes nothing: nobody is logged in
+        const session = await ask('/api/auth/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+        assert.equal(session.status, 401);
+        // An address that cannot be read
+        const address = await ask('/%E0%A4%A');
+        const text = await address.text();
+        assert.ok(!text.includes('node_modules') && !text.includes(' at '), text);
     });
 });

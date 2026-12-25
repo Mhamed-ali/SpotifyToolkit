@@ -26,7 +26,6 @@ if (new URL(config.REDIRECT_URI).hostname !== new URL(config.FRONTEND_URI).hostn
 }
 
 app.use(cookieParser());
-app.use(express.json());
 app.use(requestLoggerMiddleware);
 
 app.use('/', authRoutes);
