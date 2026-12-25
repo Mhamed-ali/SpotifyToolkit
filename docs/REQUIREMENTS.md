@@ -60,12 +60,13 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-4.3 (Per-List vs. Cross-List Scope):**
   - **Per-List (`per` — Default):** Detects duplicates only within the same playlist.
   - **Cross-List (`cross`):** Detects duplicates across all playlists in the active scope.
-  - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its songs are selected.
+  - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its songs are selected. A box in the heading selects all songs of the group that are shown, or none.
 - **FR-4.4 (Playable-First Smart Keep Strategy):**
   - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of the chosen strategy.
   - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).
 - **FR-4.5 (Safe Same-URI Deletion):** Spotify deletes every copy of a URI. The client shall add the preserved `KEEP` copies back right after each delete request, check that they are there, and move them to their old position. If that fails, it shall say so and offer the backup. Playlists the user cannot edit shall not take part in duplicate detection.
 - **FR-4.6 (Safe Changes):** Remove, Replace and Sync shall re-read the playlist and stop if it differs from what was loaded, save a backup before writing, and report only what Spotify confirmed. Nothing shall be ticked by default outside Duplicates, and a song in several playlists shall be removed only from the ones the user picks.
+- **FR-4.7 (Never the Last Copy by Accident):** When every copy of a duplicate song is selected, the remove dialog shall say for how many songs that is so, and keep the `KEEP` copy of each unless the user unticks that.
 
 ---
 

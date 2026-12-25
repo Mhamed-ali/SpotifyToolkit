@@ -23,6 +23,15 @@ export const planRemoval = (items, { canEdit, isPickedByCopy }) => {
 };
 
 /**
+ * The copies to keep of the duplicate songs of which every copy is ticked, as a set of selection keys.
+ * Removing these too would leave nothing of the song. `duplicateGroups` comes from DuplicateDetector.
+ */
+export const findLastCopies = (items, duplicateGroups) => {
+    const ticked = new Set(items.map(item => item._selectionKey));
+    return new Set(duplicateGroups.filter(keys => keys.every(key => ticked.has(key))).map(([kept]) => kept));
+};
+
+/**
  * Pairs unavailable songs with their replacements: `[{ dead, match, playlists, lockedPlaylists, isChecked }]`, where
  * `playlists` holds those the user can edit and `lockedPlaylists` the others. In a bulk replace only exact
  * matches start ticked. Without a playlist to edit, the replacement goes to Liked Songs, so that is never

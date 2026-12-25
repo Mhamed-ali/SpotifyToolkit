@@ -316,7 +316,7 @@
         border: 0;
     }
 
-    .song-group h2 button {
+    .song-group-head {
         border-color: transparent;
         border-radius: var(--radius);
     }
@@ -443,7 +443,7 @@
             font-size: 76px;
         }
 
-        .song-group h2 button {
+        .song-group-head {
             border-radius: 0;
         }
 

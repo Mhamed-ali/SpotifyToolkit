@@ -145,6 +145,11 @@ class App {
         return this.page.getByRole('main').getByRole('heading', { level: 2 }).getByRole('button', { name });
     }
 
+    /** The box in the heading of a playlist in Duplicates, which ticks all of its songs or none. */
+    playlistBox(name) {
+        return this.page.getByRole('main').getByRole('checkbox', { name: new RegExp(`^Select (all|none) in ${name}`) });
+    }
+
     row(title) {
         return this.page.getByRole('listitem').filter({ has: this.page.getByTestId('title').getByText(title, { exact: true }) });
     }

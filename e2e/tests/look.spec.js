@@ -116,6 +116,10 @@ for (const [skin, colorScheme] of LOOKS) {
         await page.getByText('How duplicates are found').click();
         await app.playlistHeading(/^A playlist with a name/).click();
         await app.expectGoodLayout('the options for duplicates, and a closed playlist');
+        await app.button('Select all').click();
+        await app.withSelection('Remove');
+        await app.expectGoodLayout('the question to keep one copy');
+        await page.keyboard.press('Escape');
         await app.go('Top songs');
         for (const view of ['Artists', 'Genres']) {
             await app.button(view, { exact: true }).click();

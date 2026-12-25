@@ -850,13 +850,34 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     margin-top: -8px;
+    /* Puts the box of a playlist above those of its songs */
+    --song-edge: 9px;
 }
 
-.song-groups-head {
+.song-groups-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
 }
+
+.song-group-head {
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.song-group-head:hover { background: var(--hover); }
+.song-group-head:has([aria-expanded='true']) { border-end-start-radius: 0; border-end-end-radius: 0; }
+
+.song-group-head label {
+    display: grid;
+    place-items: center;
+    padding-inline: var(--song-edge) 12px;
+    cursor: pointer;
+}
+
+.song-group h2 { flex: 1; min-width: 0; }
 
 .song-group h2 button {
     display: flex;
@@ -864,15 +885,10 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     gap: 12px;
     width: 100%;
     min-height: 48px;
-    padding: 8px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
+    padding: 8px 16px 8px 6px;
     overflow-wrap: anywhere;
 }
 
-.song-group h2 button:hover { background: var(--hover); }
-.song-group h2 [aria-expanded='true'] { border-end-start-radius: 0; border-end-end-radius: 0; }
 .song-group h2 .note { flex: none; font-family: var(--font-text); font-weight: 400; letter-spacing: 0; }
 .song-group .songs { margin-top: 0; border-top: 0; }
 
@@ -1222,8 +1238,9 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     .song-actions { grid-column: 3 / -1; }
 
     /* As wide as the songs */
-    .song-group h2 { margin-inline: -16px; }
-    .song-group h2 button { border-inline: 0; border-radius: 0; }
+    .song-groups { --song-edge: 16px; }
+    .song-group-head { margin-inline: -16px; border-inline: 0; border-radius: 0; }
+    .song-group-head input { width: 22px; height: 22px; }
 
     .selection-bar { justify-content: space-between; }
 

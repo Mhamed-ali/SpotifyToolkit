@@ -13,7 +13,7 @@ import {
     splitByGenre
 } from '../src/services/analysis.utils.js';
 import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
-import { planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
+import { findLastCopies, planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
 import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, groupByPlaylist, markArabic, mergeCopies } from '../src/services/trackViews.js';
@@ -366,6 +366,19 @@ test('Removing: the user chooses when a song is in several playlists, unless the
     // Nothing to choose with one playlist, and nothing to do for local files
     assert.deepEqual(show(planRemoval(loaded('mine', [song('a')]), { canEdit, isPickedByCopy: false })), [['mine', true, true, 1]]);
     assert.deepEqual(planRemoval(loaded('mine', [local]), { canEdit, isPickedByCopy: false }), []);
+});
+
+test('Removing duplicates: finds the songs of which every copy is ticked', () => {
+    const tracks = loaded('p', [song('a'), song('a'), song('a'), song('b'), song('b')]);
+    const { duplicateGroups } = DuplicateDetector.resolveDuplicateClusters(tracks, { scope: 'per' });
+    const [a1, a2, a3, b1, b2] = tracks;
+    const last = (...items) => [...findLastCopies(items, duplicateGroups)];
+    assert.deepEqual(last(a1, a2, a3, b1, b2), [a1._selectionKey, b1._selectionKey]);
+    assert.deepEqual(last(a1, a2, b1, b2), [b1._selectionKey]);
+    // The extra copies alone, or the copy to keep instead of an extra one
+    assert.deepEqual(last(a2, a3, b2), []);
+    assert.deepEqual(last(a1, a2, b1), []);
+    assert.deepEqual([...findLastCopies(tracks, [])], []);
 });
 
 test('Replacing: in a bulk replace only exact matches start ticked', () => {

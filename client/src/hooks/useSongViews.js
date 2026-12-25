@@ -80,6 +80,7 @@ export const useSongViews = ({
             unsorted: unsorted.length
         },
         duplicateStatus: duplicates.duplicateStatusMap,
+        duplicateGroups: duplicates.duplicateGroups,
         uniqueTracks,
         periodTracks,
         genreGuesses,

@@ -132,6 +132,7 @@ export class DuplicateDetector {
 
     /**
      * Finds the duplicates in a track list and marks one copy of each 'KEEP' and the others 'REMOVE'.
+     * `duplicateGroups` holds the selection keys of the copies of each song, the one to keep first.
      */
     static resolveDuplicateClusters(
         tracks = [],
@@ -153,9 +154,11 @@ export class DuplicateDetector {
         const statusMap = {};
         let removeCount = 0;
         const duplicateInstanceOrder = [];
+        const duplicateGroups = [];
 
         dupeClusters.forEach(cluster => {
             const sorted = DuplicateDetector.sortClusterByKeepStrategy(cluster, keepStrategy);
+            duplicateGroups.push(sorted.map(item => item._selectionKey));
             sorted.forEach((item, idx) => {
                 if (idx === 0) {
                     statusMap[item._selectionKey] = 'KEEP';
@@ -169,6 +172,7 @@ export class DuplicateDetector {
 
         return {
             duplicateInstanceOrder,
+            duplicateGroups,
             duplicateStatusMap: statusMap,
             duplicateRemoveCount: removeCount
         };

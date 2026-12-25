@@ -324,7 +324,7 @@
             var(--surface);
     }
 
-    .song-group h2 button {
+    .song-group-head {
         border: 0;
     }
 
@@ -429,6 +429,12 @@
         height: 19px;
         border-radius: 0;
         background: var(--stripes) 0 0 / 100% 19px no-repeat;
+    }
+
+    @media (min-width: 861px) {
+        .song-groups {
+            --song-edge: 18px;
+        }
     }
 
     @media (max-width: 860px) {

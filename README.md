@@ -13,7 +13,7 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 | **Home** | The library at a glance: how much is Arabic, what needs tidying up (extra copies, songs that no longer play, liked songs in no playlist), songs added each year, and recent changes with **Undo**. |
 | **All songs** | Every song in the chosen playlists, each of them once, with search, filters by date added, and sorting. One playlist can be sorted or shuffled for good: songs are only moved, so they keep the date they were added. |
 | **Arabic songs** | Finds Arabic songs by script, Arabic words in Latin letters, known artists and Spotify's genres. Corrections are remembered, for a song or for everything by its artist. Strict mode leaves out English songs by Arabic artists. |
-| **Duplicates** | Finds extra copies within each playlist or across playlists: the same track, or the same title, artist and length. You choose whether a remaster is a copy, and which copy stays: the first added, last added, most popular or original release. The copy that plays is always kept. Copies within each playlist are listed by playlist, and each playlist can be collapsed. |
+| **Duplicates** | Finds extra copies within each playlist or across playlists: the same track, or the same title, artist and length. You choose whether a remaster is a copy, and which copy stays: the first added, last added, most popular or original release. The copy that plays is always kept. Copies within each playlist are listed by playlist, and each playlist can be collapsed, or selected as a whole. When every copy of a song is selected, Remove keeps one unless you say otherwise. |
 | **Unsorted** | Liked songs that are in none of your own playlists, ready to be saved or moved into one. |
 | **Smart playlists** | Playlists that remember what belongs in them, such as "Arabic songs, added this year". One tap adds the new songs that fit. A song that you take out does not come back. |
 | **Compare** | What one playlist has and another does not, what both have, or both together. Adds what is missing with one tap. |
@@ -52,6 +52,10 @@ cd client && npm run build    # the version that goes live
 The screen tests (`e2e/`) use the app the way a person does, on a computer and on a phone, in light and dark. They also check that nothing sticks out of the screen, that all text has enough contrast, and that buttons are big enough for a finger. They never reach the real Spotify. They use the browser that Playwright downloads (`npx playwright install chromium`), or else Microsoft Edge.
 
 **A new feature needs a test:** its logic in `client/tests`, and what the user does and sees in `e2e/tests`.
+
+## 🌿 Branches
+
+`production` is the main branch: it is what runs on the live site. Every new feature starts from `production` on its own branch, and is merged back into it when it is ready to go live.
 
 ---
 

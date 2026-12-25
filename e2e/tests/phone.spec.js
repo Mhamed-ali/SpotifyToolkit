@@ -156,6 +156,10 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await page.getByText('How duplicates are found').click();
         await app.playlistHeading('Mix').click();
         await app.expectGoodLayout('the options for duplicates, and a closed playlist');
+        await app.button('Select all').click();
+        await app.withSelection('Remove');
+        await app.expectGoodLayout('the question to keep one copy');
+        await page.keyboard.press('Escape');
         await app.go('Top songs');
         for (const view of ['Artists', 'Genres']) {
             await app.button(view, { exact: true }).click();
@@ -170,7 +174,7 @@ for (const [skin, colorScheme, width] of LOOKS) {
 for (const { id: skin } of SKINS) {
     test(`Everything that can be tapped is big enough for a finger in ${skin}`, async ({ app, page }) => {
         await app.start(library(), inSkin(skin));
-        const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary')]
+        const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary, .song-group-head label')]
             .filter(el => el.checkVisibility({ visibilityProperty: true }))
             // A tick box is as big as its row or label
             .filter(el => !(el.matches('input') && el.closest('.song, label')))

@@ -204,6 +204,60 @@ test('Duplicates: the extra copies in a closed playlist are removed too, as its 
     expect(app.spotify.names('Calm')).toEqual(['Nour El Ain']);
 });
 
+test('Duplicates: all songs of one playlist can be selected and deselected', async ({ app, page }) => {
+    await app.start(library({ liked: [], playlists: { Mix: [YELLOW, NOSS, YELLOW, YELLOW], Calm: [NOUR, NOUR] } }));
+    await app.go('Duplicates');
+    const isMixed = () => app.playlistBox('Mix').evaluate(box => box.indeterminate);
+    expect(await isMixed()).toBe(true);
+    await app.playlistBox('Mix').click();
+    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
+    await expect(app.playlistBox('Mix')).toBeChecked();
+    expect(await isMixed()).toBe(false);
+    await expect(app.playlistHeading('Calm')).toContainText('1 of 2 selected');
+    await app.playlistBox('Mix').click();
+    await expect(app.playlistHeading('Mix')).toContainText('0 of 3 selected');
+    await expect(app.playlistBox('Mix')).not.toBeChecked();
+    expect(await isMixed()).toBe(false);
+    await expect(page.getByTestId('selected')).toHaveText('1 of 5 selected');
+
+    // It works on a closed playlist, and does not open it
+    await app.playlistHeading('Mix').click();
+    await app.playlistBox('Mix').click();
+    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
+    await expect(app.titles).toHaveText(['Nour El Ain', 'Nour El Ain']);
+});
+
+test('Duplicates: with every copy selected, one of each stays unless the user says otherwise', async ({ app }) => {
+    await app.start(library({ liked: [], playlists: { Mix: [YELLOW, NOSS, YELLOW, YELLOW], Calm: [NOUR, NOUR] } }));
+    await app.go('Duplicates');
+    const keepOne = app.dialog.getByRole('checkbox', { name: /^Keep one copy of each song/ });
+    const remove = app.dialog.getByRole('button', { name: /^Remove \d/ });
+    // Only the extra copies are selected at first, so there is nothing to ask
+    await app.withSelection('Remove');
+    await expect(remove).toHaveText('Remove 3 from 2 playlists');
+    await expect(keepOne).toHaveCount(0);
+    await app.button('Cancel').click();
+
+    await app.playlistBox('Calm').click();
+    await app.playlistBox('Calm').click();
+    await app.playlistBox('Mix').click();
+    await app.withSelection('Remove');
+    await expect(app.dialog).toContainText('You selected every copy of 1 song.');
+    await expect(keepOne).toBeChecked();
+    await expect(remove).toHaveText('Remove 2 from 1 playlist');
+    await remove.click();
+    await expect(app.toast).toContainText('Removed 2 songs');
+    expect(app.spotify.names('Mix')).toEqual(['Yellow', 'Ah W Noss']);
+
+    await app.button('Select all').click();
+    await app.withSelection('Remove');
+    await keepOne.uncheck();
+    await expect(remove).toHaveText('Remove 2 from 1 playlist');
+    await remove.click();
+    // The message of the first time may still be there
+    await expect.poll(() => app.spotify.names('Calm')).toEqual([]);
+});
+
 test('Duplicates: remasters can be kept, and the original release can stay', async ({ app, page }) => {
     const album = (year) => ({ album: { id: `a${year}`, name: 'Album', release_date: `${year}-06-26`, images: [] } });
     const remaster = song('Yellow - 2011 Remaster', 'Coldplay', { ...album(2000), added: '2015-01-01T00:00:00Z' });

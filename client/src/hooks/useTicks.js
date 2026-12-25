@@ -18,10 +18,10 @@ export const useTicks = ({ shownTracks, duplicateStatus }) => {
     const toggle = useCallback((item, isOn) => {
         setManual(prev => new Map(prev).set(item._selectionKey, isOn));
     }, []);
-    const tickAllShown = (isOn) => {
-        setManual(prev => new Map([...prev, ...shownTracks.map(item => [item._selectionKey, isOn])]));
-    };
+    const tickAll = useCallback((items, isOn) => {
+        setManual(prev => new Map([...prev, ...items.map(item => [item._selectionKey, isOn])]));
+    }, []);
     const clear = useCallback(() => setManual(new Map()), []);
 
-    return { isTicked, selected, toggle, tickAllShown, clear };
+    return { isTicked, selected, toggle, tickAll, clear };
 };

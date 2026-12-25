@@ -381,7 +381,7 @@
         border: 0;
     }
 
-    .song-group h2 button {
+    .song-group-head {
         border-width: 0 0 1px;
     }
 
@@ -451,6 +451,12 @@
 
     &.scene .scene-song {
         border-radius: 0;
+    }
+
+    @media (min-width: 861px) {
+        .song-groups {
+            --song-edge: 14px;
+        }
     }
 
     @media (max-width: 860px) {

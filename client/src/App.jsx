@@ -49,7 +49,7 @@ import { PLAYLIST_IDS, canEditPlaylist, createLikedSongs, isAddedBy, isLikedSong
 import { getMusicProvider } from './providers/ProviderFactory';
 import { calculateTopArtists, comparePlaylistTracks, isTrackUnplayableOrLocal } from './services/analysis.utils';
 import { countCorrections } from './services/arabicCorrections';
-import { planRemoval, planReplacements } from './services/changePlans';
+import { findLastCopies, planRemoval, planReplacements } from './services/changePlans';
 import { UNKNOWN_COUNTRY, countryName, mainArtistId } from './services/countries';
 import { exportQuickList, exportTracks, restoreExportFields } from './services/ExcelExporter';
 import { ArabicDetector } from './services/filters/ArabicDetector';
@@ -296,7 +296,7 @@ function App() {
     );
 
     const duplicateStatus = workflow === 'duplicates' ? views.duplicateStatus : null;
-    const { isTicked, selected: selectedTracks, toggle: toggleTrack, tickAllShown, clear: clearTicks } = useTicks({ shownTracks, duplicateStatus });
+    const { isTicked, selected: selectedTracks, toggle: toggleTrack, tickAll, clear: clearTicks } = useTicks({ shownTracks, duplicateStatus });
     const isAllSelected = shownTracks.length > 0 && selectedTracks.length === shownTracks.length;
     const duplicateOptions = workflow === 'duplicates' ? options : null;
     useEffect(clearTicks, [clearTicks, workflow, scopeIds, duplicateOptions, filters.arabicView]);
@@ -437,12 +437,14 @@ function App() {
     });
 
     const openRemoveDialog = () => {
-        const plan = planRemoval(selectedTracks, { canEdit, isPickedByCopy: workflow === 'duplicates' });
+        const isDuplicates = workflow === 'duplicates';
+        const plan = planRemoval(selectedTracks, { canEdit, isPickedByCopy: isDuplicates });
         if (plan.length === 0) {
             showToast('Spotify does not let apps remove local files. Remove them in the Spotify app.', 6000);
             return;
         }
-        setDialog({ type: 'remove', plan });
+        const lastCopies = findLastCopies(selectedTracks, isDuplicates ? views.duplicateGroups : NOTHING);
+        setDialog({ type: 'remove', plan, lastCopies });
     };
 
     const { toFix, replacements } = replacementSearch;
@@ -846,10 +848,10 @@ function App() {
                             selectedCount={selectedTracks.length}
                             shownCount={shownTracks.length}
                             isAllSelected={isAllSelected}
-                            onToggleAll={() => tickAllShown(!isAllSelected)}
+                            onToggleAll={() => tickAll(shownTracks, !isAllSelected)}
                         />
                         {playlistGroups
-                            ? <PlaylistGroups key={listKey} groups={playlistGroups} {...listProps} />
+                            ? <PlaylistGroups key={listKey} groups={playlistGroups} onTickAll={tickAll} {...listProps} />
                             : <SongList key={listKey} tracks={shownTracks} {...listProps} />}
                     </>
                 )}
@@ -864,7 +866,7 @@ function App() {
                         correctLabel={filters.arabicView === 'other' ? 'Arabic' : 'Not Arabic'}
                         onExport={() => setDialog({ type: 'export', items: selectedTracks })}
                         onRemove={canRemove ? openRemoveDialog : null}
-                        onClear={() => tickAllShown(false)}
+                        onClear={() => tickAll(shownTracks, false)}
                     />
                 )}
                 {previewTrack && <MiniPlayer track={previewTrack} onClose={() => setPreviewTrack(null)} />}
@@ -900,6 +902,7 @@ function App() {
             {dialog?.type === 'remove' && (
                 <RemoveDialog
                     plan={dialog.plan}
+                    lastCopies={dialog.lastCopies}
                     needsChoice={workflow !== 'duplicates' && dialog.plan.filter(group => group.isEditable).length > 1}
                     isBusy={isBusy}
                     progressText={progressText}
