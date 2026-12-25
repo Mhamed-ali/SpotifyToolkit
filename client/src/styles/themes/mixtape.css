@@ -1,0 +1,507 @@
+/* A home-made tape: handwritten titles on a ruled card, brand stripes, yellow marker for what is ticked */
+[data-skin='mixtape'] {
+    --font-title: 'Playpen Sans Arabic Variable', 'Comic Sans MS', cursive;
+    --font-text: 'Cairo Variable', system-ui, sans-serif;
+    --radius: 6px;
+    --radius-small: 6px;
+    --shadow: 0 14px 30px rgb(4 8 24 / 0.5);
+    --bg: #111730;
+    --side: #161e3c;
+    --surface: #1c264a;
+    --hover: #26325d;
+    --raised: #34437a;
+    --line: #34437a;
+    --line-strong: #5c6da8;
+    --text: #edf1ff;
+    --muted: #b0bde4;
+    --accent: #a5baff;
+    --accent-hover: #c0cfff;
+    --on-accent: #0f1838;
+    --accent-soft: #2e3f86;
+    --danger: #ff9f94;
+    --danger-soft: #57232c;
+    --danger-fill: #c9352b;
+    --warn: #ffd257;
+    --invert: #edf1ff;
+    --on-invert: #111730;
+    --s1: #f2603c;
+    --s2: #f7b731;
+    --s3: #27a594;
+    --margin: #a34a55;
+    --shell: #0a0e20;
+    --label: #1c264a;
+    --mark: #2e3f86;
+}
+
+[data-skin='mixtape'][data-theme='light'] {
+    --bg: #cddaea;
+    --side: #bccde2;
+    --surface: #ffffff;
+    --hover: #e5edf7;
+    --raised: #ffffff;
+    --line: #bfd0e8;
+    --line-strong: #8097bb;
+    --text: #17204a;
+    --muted: #47557e;
+    --accent: #1f3fae;
+    --accent-hover: #17308a;
+    --on-accent: #ffffff;
+    --accent-soft: #fff09a;
+    --danger: #b3261e;
+    --danger-soft: #ffe1dc;
+    --danger-fill: #b3261e;
+    --warn: #7d4b00;
+    --invert: #17204a;
+    --on-invert: #ffffff;
+    --margin: #ec8a8a;
+    --shell: #26304f;
+    --label: #ffffff;
+    --mark: #fff09a;
+    --shadow: 0 14px 30px rgb(30 50 95 / 0.28);
+}
+
+[data-skin='mixtape'] {
+    --stripes: linear-gradient(var(--s1) 0 5px, transparent 5px 7px, var(--s2) 7px 12px, transparent 12px 14px, var(--s3) 14px 19px, transparent 19px);
+}
+
+[data-skin='mixtape'] {
+    body {
+        line-height: 1.45;
+    }
+
+    h1 {
+        font-size: 40px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--accent);
+    }
+
+    h2 {
+        font-size: 20px;
+        font-weight: 600;
+    }
+
+    h3 {
+        font-size: 17px;
+        font-weight: 600;
+    }
+
+    .count {
+        font: 500 26px/1 var(--font-title);
+        color: var(--muted);
+    }
+
+    .page {
+        gap: 20px;
+    }
+
+    .page-text {
+        color: var(--text);
+    }
+
+    .page > .note,
+    .period .note,
+    .toolbar .note {
+        color: var(--text);
+    }
+
+    .logo {
+        font: 700 22px/1 var(--font-title);
+    }
+
+    .playlists-head h2 {
+        font-size: 17px;
+    }
+
+    .tools [aria-current],
+    .playlist-rows [aria-pressed='true'] {
+        background: var(--mark);
+        border-radius: 3px 12px 4px 10px;
+    }
+
+    .tools [aria-current] svg,
+    .playlist-rows [aria-pressed='true'] svg {
+        color: var(--accent);
+    }
+
+    .sidebar .note,
+    .tool-count {
+        color: var(--text);
+        opacity: 0.86;
+    }
+
+    .button {
+        border-radius: 9px;
+        font-weight: 600;
+    }
+
+    .button.primary {
+        font-weight: 700;
+    }
+
+    .segments {
+        background: var(--surface);
+    }
+
+    .segments button {
+        font-weight: 600;
+    }
+
+    .segments [aria-pressed='true'] {
+        background: var(--mark);
+        box-shadow: none;
+    }
+
+    .panel {
+        border: 0;
+        background: var(--surface);
+    }
+
+    .panel > .panel-head {
+        padding-bottom: 8px;
+        border-bottom: 2px solid var(--margin);
+    }
+
+    .charts:has(.last-played) .panel-head {
+        min-height: 50px;
+    }
+
+    /* The cassette: the share of Arabic songs is the tape in its window */
+    .overview {
+        position: relative;
+        gap: 0;
+        padding: 16px 18px 20px;
+        border-radius: 16px;
+        background: var(--shell);
+    }
+
+    .overview-text {
+        padding: 32px 22px 10px;
+        border-radius: 6px 6px 0 0;
+        background:
+            var(--stripes) 0 0 / 100% 19px no-repeat,
+            var(--label);
+        font: 500 22px/1.2 var(--font-title);
+        color: var(--muted);
+    }
+
+    .overview-text strong {
+        font-size: 40px;
+        font-weight: 700;
+        color: var(--accent);
+    }
+
+    .share {
+        position: relative;
+        gap: 10px 0;
+        padding: 8px 22px 16px;
+        border-radius: 0 0 6px 6px;
+        background: var(--label);
+        font-weight: 600;
+    }
+
+    .share .note {
+        font-size: 14px;
+        color: var(--muted);
+    }
+
+    .share-bar {
+        position: relative;
+        height: 72px;
+        border-radius: 36px;
+        border: 14px solid var(--shell);
+        border-inline-width: 84px;
+        --track: #7d6a5a;
+        background: linear-gradient(#e8a35c, #e8a35c) no-repeat 0 / var(--share) 100% #4a5578;
+        background-clip: padding-box;
+    }
+
+    .share-bar::before,
+    .share-bar::after {
+        content: '';
+        position: absolute;
+        top: -6px;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--shell) 0 32%, transparent 33%), repeating-conic-gradient(#f4f6fb 0 24deg, #aeb9d6 24deg 60deg);
+    }
+
+    .share-bar::before {
+        left: -68px;
+    }
+
+    .share-bar::after {
+        right: -68px;
+    }
+
+    .dot {
+        border-radius: 50%;
+        background: #e8a35c;
+    }
+
+    .task-count {
+        font: 700 36px/1 var(--font-title);
+        color: var(--accent);
+        letter-spacing: 0;
+    }
+
+    .tasks strong,
+    .rows strong {
+        font-family: var(--font-title);
+        font-size: 16px;
+    }
+
+    .column {
+        border-radius: 6px 6px 0 0;
+        background: var(--s1);
+    }
+
+    .column-count {
+        font: 600 14px/1 var(--font-title);
+    }
+
+    .bar {
+        height: 8px;
+        border-radius: 4px;
+    }
+
+    .charts > :nth-child(3n + 1) .bar {
+        --accent: var(--s1);
+    }
+
+    .charts > :nth-child(3n + 2) .bar {
+        --accent: var(--s3);
+    }
+
+    .charts > :nth-child(3n) .bar {
+        --accent: var(--s2);
+    }
+
+    .facts {
+        --fact-size: 25px;
+        gap: 0 24px;
+        padding: 28px 22px 8px;
+        border-radius: 6px;
+        background:
+            var(--stripes) 0 0 / 100% 19px no-repeat,
+            var(--surface);
+    }
+
+    .facts.big {
+        --fact-size: 33px;
+    }
+
+    .fact {
+        padding: 10px 0;
+    }
+
+    .facts dd:not(.note, .fact-help) {
+        font: 700 var(--fact-size)/1.3 var(--font-title);
+        letter-spacing: 0;
+        color: var(--accent);
+    }
+
+    .rank {
+        font: 600 19px/1 var(--font-title);
+        color: var(--accent);
+    }
+
+    .ranking strong {
+        font-family: var(--font-title);
+        font-weight: 500;
+        font-size: 16px;
+    }
+
+    .songs {
+        counter-reset: song;
+        border: 0;
+        border-radius: 6px;
+        padding-top: 25px;
+        background:
+            var(--stripes) 0 0 / 100% 19px no-repeat,
+            linear-gradient(90deg, transparent 97px, var(--margin) 97px 99px, transparent 99px) 0 19px no-repeat,
+            var(--surface);
+    }
+
+    .song:last-child {
+        border-bottom: 0;
+        border-radius: 0 0 6px 6px;
+    }
+
+    .song {
+        counter-increment: song;
+        grid-template-columns: 18px 26px 40px minmax(0, 5fr) minmax(0, 2fr) 48px;
+        gap: 0 16px;
+        padding: 7px 18px;
+        contain-intrinsic-size: auto 57px;
+    }
+
+    .song::before {
+        content: counter(song);
+        order: 0;
+        grid-column: 2;
+        grid-row: 1;
+        font: 600 16px/1 var(--font-title);
+        color: var(--accent);
+        text-align: end;
+    }
+
+    .song > input {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .song > .cover {
+        grid-column: 3;
+        margin-inline-start: 12px;
+    }
+
+    .song > .song-main {
+        padding-inline-start: 12px;
+    }
+
+    .song:hover {
+        background: color-mix(in srgb, var(--hover) 60%, transparent);
+    }
+
+    .song.ticked {
+        background: linear-gradient(100deg, transparent 1%, var(--mark) 1.6% 98.6%, transparent 99%);
+    }
+
+    .songs .cover {
+        width: 40px;
+        height: 40px;
+        border-radius: 4px;
+    }
+
+    .song-title {
+        font-family: var(--font-title);
+        font-weight: 600;
+        font-size: 16.5px;
+    }
+
+    .song-sub {
+        font-size: 14px;
+    }
+
+    .ticked :is(.song-sub, .song-playlists, .song-time, .note) {
+        color: var(--text);
+    }
+
+    .tag {
+        border-radius: 5px;
+        font-weight: 600;
+    }
+
+    .tag.good {
+        color: var(--text);
+    }
+
+    .avatar {
+        font-family: var(--font-title);
+    }
+
+    .options {
+        border: 0;
+        background: var(--surface);
+    }
+
+    :is(.panel, .options, .dialog) .segments {
+        background: var(--hover);
+    }
+
+    .backdrop {
+        background: rgb(8 14 38 / 0.6);
+    }
+
+    /* Its picture in the theme dialog */
+    &.scene .scene-bar {
+        height: 19px;
+        border-radius: 0;
+        background: var(--stripes) 0 0 / 100% 19px no-repeat;
+    }
+
+    @media (max-width: 860px) {
+        .facts.big {
+            --fact-size: 23px;
+        }
+
+        h1 {
+            font-size: 30px;
+        }
+
+        .overview {
+            margin-inline: -4px;
+            padding: 10px 10px 14px;
+        }
+
+        .overview-text {
+            padding: 28px 14px 8px;
+            font-size: 17px;
+        }
+
+        .overview-text strong {
+            font-size: 30px;
+        }
+
+        .share {
+            padding: 6px 14px 14px;
+        }
+
+        .share-bar {
+            height: 56px;
+            border-width: 12px 62px;
+            border-radius: 28px;
+        }
+
+        .share-bar::before,
+        .share-bar::after {
+            width: 42px;
+            height: 42px;
+            top: -5px;
+        }
+
+        .share-bar::before {
+            left: -52px;
+        }
+
+        .share-bar::after {
+            right: -52px;
+        }
+
+        .songs {
+            margin-inline: -16px;
+            border-radius: 0;
+            background:
+                var(--stripes) 0 0 / 100% 19px no-repeat,
+                var(--surface);
+        }
+
+        .song {
+            margin: 0;
+            grid-template-columns: 22px 44px minmax(0, 1fr) auto;
+            gap: 0 12px;
+            padding: 8px 16px;
+        }
+
+        .song::before {
+            content: none;
+        }
+
+        .song > .cover,
+        .song > input {
+            grid-column: auto;
+            grid-row: auto;
+            margin: 0;
+        }
+
+        .song > .song-main {
+            padding: 0;
+        }
+
+        .song.ticked {
+            background: var(--mark);
+        }
+    }
+}

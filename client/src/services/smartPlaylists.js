@@ -1,5 +1,8 @@
 import { splitByGenre } from './analysis.utils.js';
-import { ADDED_OPTIONS, NO_FILTERS, filterTracks, findUnsorted, markArabic, mergeCopies, withOwnDates } from './trackViews.js';
+import {
+    ADDED_OPTIONS, NO_FILTERS, describeBand, filterTracks, findUnsorted, markArabic, mergeCopies, withOwnDates
+} from './trackViews.js';
+import { describeDate } from '../utils/formatters.js';
 
 /**
  * Smart playlists: normal playlists on Spotify, with a rule that this browser remembers. The rule
@@ -13,7 +16,14 @@ import { ADDED_OPTIONS, NO_FILTERS, filterTracks, findUnsorted, markArabic, merg
 const storageKey = (userId) => `toolkit_smart_${userId}`;
 
 /** The tools whose lists can be saved as a rule. */
-export const SMART_WORKFLOWS = ['songs', 'arabic', 'insights', 'unsorted'];
+const SMART_WORKFLOWS = ['songs', 'arabic', 'insights', 'unsorted'];
+
+/**
+ * Whether a view can be a rule. Countries are only looked up when the user opens them, so a rule would not
+ * find new songs, and to a day in the past no songs are added.
+ */
+export const canBeRule = (workflow, filters) =>
+    SMART_WORKFLOWS.includes(workflow) && filters.country === null && filters.day === null;
 
 const isRule = (rule) =>
     [rule?.id, rule?.playlistId, rule?.playlistName, rule?.scopeName].every(value => typeof value === 'string') &&
@@ -92,12 +102,13 @@ export const describeRule = ({ workflow, filters, scopeName }, genreName = null)
         arabic: filters.arabicView === 'other' ? 'Songs that are not Arabic' : 'Arabic songs',
         unsorted: 'Liked songs in no playlist'
     }[workflow] ?? 'Songs';
-    const added = ADDED_OPTIONS.find(option => option.value === filters.added)?.label ?? `Added in ${filters.added}`;
+    const added = ADDED_OPTIONS.find(option => option.value === filters.added)?.label ?? `Added in ${describeDate(filters.added)}`;
     return [
         kind,
         genreName && `genre ${genreName}`,
         filters.artist && `by ${filters.artist}`,
         filters.decade !== null && `from the ${filters.decade}s`,
+        filters.popularity !== null && `popularity ${describeBand(filters.popularity)}`,
         filters.onlyUnavailable && 'unavailable only',
         filters.search.trim() && `matching "${filters.search.trim()}"`,
         filters.added !== 'any' && added.charAt(0).toLowerCase() + added.slice(1),

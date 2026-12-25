@@ -2,7 +2,9 @@ import { sortTrackItems } from './playlistOrder.js';
 import { isLikedSongs } from '../models/Playlist.js';
 import { comparePlaylistTracks, isTrackUnplayableOrLocal } from './analysis.utils.js';
 import { findCorrection } from './arabicCorrections.js';
+import { countryOf } from './countries.js';
 import { ArabicDetector } from './filters/ArabicDetector.js';
+import { toDay } from '../utils/formatters.js';
 
 /** Marks each song as Arabic or not, and why. What the user said about a song comes first. */
 export const markArabic = (tracks, { strictMode, genreMap, corrections }) => tracks.map(item => {
@@ -57,8 +59,11 @@ export const NO_FILTERS = {
     includeCollabs: false,
     decade: null,
     genreId: null,
+    country: null, // a code such as 'EG', or UNKNOWN_COUNTRY
+    popularity: null, // the start of a band from popularityBand
     onlyUnavailable: false,
-    added: 'any' // 'any' | 'this-year' | a number of days such as '30d' | a year such as '2024'
+    day: null, // such as '2026-12-24', within the period of `added`
+    added: 'any' // 'any' | 'this-year' | a number of days such as '30d' | a year or month such as '2024' or '2024-05'
 };
 
 export const ADDED_OPTIONS = [
@@ -76,8 +81,8 @@ const wasAddedIn = (addedAtMs, added, now) => {
     if (added === 'any') return true;
     if (!addedAtMs) return false;
     if (added.endsWith('d')) return now - addedAtMs <= parseInt(added, 10) * DAY_MS;
-    const year = added === 'this-year' ? new Date(now).getFullYear() : Number(added);
-    return new Date(addedAtMs).getFullYear() === year;
+    const start = added === 'this-year' ? String(new Date(now).getFullYear()) : added;
+    return toDay(new Date(addedAtMs)).startsWith(start);
 };
 
 /** The songs that were added in a period, which is a value of `filters.added`. */
@@ -97,6 +102,15 @@ export const countByYearAdded = (tracks) => {
     return Array.from({ length: last - first + 1 }, (_, i) => ({ year: first + i, count: counts.get(first + i) || 0 }));
 };
 
+const BAND_SIZE = 20;
+
+/** Where the popularity of a song belongs: 0, 20, 40, 60 or 80. Null when Spotify did not share it. */
+export const popularityBand = ({ popularity }) =>
+    (Number.isFinite(popularity) ? Math.min(80, Math.floor(popularity / BAND_SIZE) * BAND_SIZE) : null);
+
+/** The band in numbers, such as "20 to 39". */
+export const describeBand = (band) => `${band} to ${band === 80 ? 100 : band + BAND_SIZE - 1}`;
+
 const matchesSearch = ({ track, _arabicReason, sourcePlaylist, sourcePlaylists }, query) => [
     track.name,
     ...(track.artists || []).map(a => a.name),
@@ -105,8 +119,11 @@ const matchesSearch = ({ track, _arabicReason, sourcePlaylist, sourcePlaylists }
     ...(sourcePlaylists || [sourcePlaylist?.name])
 ].join(' ').toLowerCase().includes(query);
 
-/** The songs that pass the filters, sorted. `genreTracks` is the genre bucket the user chose, or null. */
-export const filterTracks = (tracks, { filters, genreTracks, isArabicView, sortBy, now = Date.now() }) => {
+/**
+ * The songs that pass the filters, sorted. `genreTracks` is the genre bucket the user chose, or null, and
+ * `countryMap` is only needed for a country.
+ */
+export const filterTracks = (tracks, { filters, genreTracks, countryMap, isArabicView, sortBy, now = Date.now() }) => {
     const query = filters.search.trim().toLowerCase();
     const genreKeys = genreTracks && new Set(genreTracks.map(item => item._selectionKey));
 
@@ -120,7 +137,10 @@ export const filterTracks = (tracks, { filters, genreTracks, isArabicView, sortB
             if (!considered.some(a => a.name === filters.artist)) return false;
         }
         if (filters.decade !== null && Math.floor(item._releaseYear / 10) * 10 !== filters.decade) return false;
+        if (filters.country !== null && countryOf(item, countryMap) !== filters.country) return false;
+        if (filters.popularity !== null && popularityBand(item.track) !== filters.popularity) return false;
         if (!wasAddedIn(item._addedAtMs, filters.added, now)) return false;
+        if (filters.day !== null && !wasAddedIn(item._addedAtMs, filters.day, now)) return false;
         return !query || matchesSearch(item, query);
     }), sortBy);
 };

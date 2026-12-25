@@ -1,7 +1,9 @@
 import { forwardRef } from 'react';
 import { Replace, Save, Search, Shuffle, X } from 'lucide-react';
+import { countryName } from '../services/countries';
 import { createShuffle, isShuffle } from '../services/playlistOrder';
-import { ADDED_OPTIONS } from '../services/trackViews';
+import { ADDED_OPTIONS, describeBand } from '../services/trackViews';
+import { describeDate } from '../utils/formatters';
 import Button from './Button';
 import SegmentedControl from './SegmentedControl';
 
@@ -53,12 +55,20 @@ const SongToolbar = forwardRef(function SongToolbar({
     filters, onChangeFilters, genreName, arabicCounts, sortBy, onChangeSort, hasPopularity, canShuffle, order,
     replacementSearch, isBusy, isReplacing, onReplaceAll, selectedCount, shownCount, isAllSelected, onToggleAll
 }, ref) {
-    // A chart on Home or in a smart playlist can choose a year that is not in the list
+    // A chart can choose a year or a month that is not in the list
     const addedOptions = ADDED_OPTIONS.some(({ value }) => value === filters.added)
         ? ADDED_OPTIONS
-        : [...ADDED_OPTIONS, { value: filters.added, label: `Added in ${filters.added}` }];
+        : [...ADDED_OPTIONS, { value: filters.added, label: `Added in ${describeDate(filters.added)}` }];
     const isShuffled = isShuffle(sortBy);
-    const hasChips = genreName || filters.artist || filters.decade !== null || filters.onlyUnavailable;
+    const { artist, decade, country, popularity, day } = filters;
+    const chips = [
+        genreName && ['genreId', genreName],
+        artist && ['artist', artist],
+        decade !== null && ['decade', `${decade}s`],
+        country !== null && ['country', countryName(country)],
+        popularity !== null && ['popularity', `Popularity ${describeBand(popularity)}`],
+        day !== null && ['day', describeDate(day)]
+    ].filter(Boolean);
 
     return (
         <div ref={ref} className="toolbar">
@@ -94,13 +104,9 @@ const SongToolbar = forwardRef(function SongToolbar({
                 ))}
             </select>
 
-            {hasChips && (
+            {(chips.length > 0 || filters.onlyUnavailable) && (
                 <div className="toolbar-row">
-                    {genreName && <FilterChip onClear={() => onChangeFilters({ genreId: null })}>{genreName}</FilterChip>}
-                    {filters.artist && <FilterChip onClear={() => onChangeFilters({ artist: null })}>{filters.artist}</FilterChip>}
-                    {filters.decade !== null && (
-                        <FilterChip onClear={() => onChangeFilters({ decade: null })}>{filters.decade}s</FilterChip>
-                    )}
+                    {chips.map(([key, text]) => <FilterChip key={key} onClear={() => onChangeFilters({ [key]: null })}>{text}</FilterChip>)}
                     {filters.onlyUnavailable && (
                         <>
                             <FilterChip onClear={() => onChangeFilters({ onlyUnavailable: false })}>Unavailable only</FilterChip>

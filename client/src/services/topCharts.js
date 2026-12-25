@@ -1,11 +1,10 @@
+import { toDay } from '../utils/formatters.js';
+
 /**
  * Rankings: which songs, artists and genres the user plays most, and what moved since the last
  * visit. Spotify sends only the order, so this browser remembers the earlier one.
  */
 const storageKey = (userId) => `toolkit_rankings_${userId}`;
-
-const dayOf = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map(number => String(number).padStart(2, '0')).join('-');
 
 const isRanking = (value) => typeof value?.day === 'string' && Array.isArray(value.ids);
 
@@ -43,7 +42,7 @@ export const rankGenres = (artists) => {
 export const rememberRanking = (userId, name, ids, now = new Date(), storage = localStorage) => {
     const all = readAll(userId, storage);
     const saved = isRanking(all[name]) ? all[name] : null;
-    const day = dayOf(now);
+    const day = toDay(now);
     const earlier = saved?.day === day ? saved.before : saved;
     const before = isRanking(earlier) ? { day: earlier.day, ids: earlier.ids } : null;
     try {

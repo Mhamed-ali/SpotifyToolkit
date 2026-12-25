@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-    PERIODS, busiestMonth, countArtists, countBefore, countByPlaylist, countOverTime, describeLongTime, describePopularity,
-    explainUnknown, findPeriod, middleYear
+    PERIODS, busiestMonth, calendarOf, countArtists, countBefore, countByPlaylist, countByPopularity, countOverTime,
+    describeLongTime, describePopularity, explainUnknown, findPeriod, middleYear, monthlyRecaps
 } from '../src/services/insights.js';
 import { PLAYLIST_IDS, isAddedBy } from '../src/models/Playlist.js';
 import { ADDED_OPTIONS, addedDuring, mergeCopies, withOwnDates } from '../src/services/trackViews.js';
@@ -29,7 +29,7 @@ test('Dashboard: each period uses the closest list that Spotify has', () => {
 });
 
 test('Dashboard: the chart over time counts every song of the period once', () => {
-    const units = { any: 'year', '365d': 'month', '180d': 'month', '90d': 'days', '30d': 'days', 'this-year': 'month', 2024: 'month' };
+    const units = { any: 'year', '365d': 'month', '180d': 'month', '90d': 'days', '30d': 'days', 'this-year': 'month', 2024: 'month', '2024-10': 'day' };
     Object.entries(units).forEach(([added, unit]) => {
         const tracks = addedDuring(songs, added, NOW);
         const chart = countOverTime(tracks, added, NOW);
@@ -39,6 +39,18 @@ test('Dashboard: the chart over time counts every song of the period once', () =
     });
     const columnsOf = (added) => countOverTime([], added, NOW).columns.length;
     assert.deepEqual(['any', '365d', '180d', '90d', '30d', '2024', 'this-year'].map(columnsOf), [0, 13, 7, 9, 10, 12, 12]);
+    // A whole month, and this month until today
+    assert.deepEqual(['2024-02', '2026-12'].map(columnsOf), [29, 24]);
+});
+
+test('Dashboard: a column opens the songs it counts', () => {
+    const open = (added) => countOverTime(addedDuring(songs, added, NOW), added, NOW).columns.filter(({ count }) => count > 0);
+    [...open('any'), ...open('365d'), ...open('2026')].forEach(({ id, count }) => {
+        const inPeriod = addedDuring(songs, id, NOW).length;
+        // The first month of the last 12 months is not a whole one
+        assert.ok(inPeriod >= count, id);
+    });
+    assert.equal(addedDuring(songs, '2026-12', NOW).length, 2);
 });
 
 test('Dashboard: a period is compared with the same number of days before it', () => {
@@ -111,4 +123,50 @@ test('Dashboard: popularity in words, and why genres are unknown', () => {
     ]);
     const tracks = ['x', 'y', 'z'].map(id => ({ track: song(id) }));
     assert.deepEqual(explainUnknown(tracks, new Set(['artist-y'])), { failed: 1, unlisted: 2 });
+});
+
+test('Dashboard: the calendar has every day of the period once, in weeks from Sunday to Saturday', () => {
+    const daysOf = (added) => calendarOf(songs, added, NOW).flatMap(({ days }) => days);
+    Object.entries({ any: 366, '30d': 31, 2024: 366, '2024-02': 29, '2026-12': 24, 'this-year': 358 }).forEach(([added, length]) => {
+        const days = daysOf(added);
+        assert.equal(days.length % 7, 0, added);
+        assert.equal(new Set(days.filter(Boolean).map(({ id }) => id)).size, length, added);
+        days.forEach((day, i) => day && assert.equal(new Date(`${day.id}T12:00`).getDay(), i % 7, day.id));
+    });
+    const chosen = daysOf('30d').filter(day => day?.count > 0);
+    assert.deepEqual(chosen.map(({ id }) => id), ['2026-12-04', '2026-12-23']);
+    // A chosen day is a filter that finds its songs
+    assert.equal(addedDuring(songs, chosen[1].id, NOW).length, 1);
+    assert.deepEqual(calendarOf(songs, '2024', NOW).map(({ month }) => month).filter(Boolean).length, 12);
+});
+
+test('Dashboard: one very busy day does not make the other days look empty', () => {
+    const many = [...Array(300).fill(ago(3)), ...Array(4).fill(ago(5)), ...Array(2).fill(ago(8)), ago(10)];
+    const levels = calendarOf(many, '30d', NOW).flatMap(({ days }) => days).filter(day => day?.count > 0).map(({ level }) => level);
+    assert.deepEqual(levels, [1, 2, 3, 4]);
+});
+
+test('Dashboard: popularity in five bands', () => {
+    const at = (popularity) => ({ track: song('p', { popularity }) });
+    assert.deepEqual(countByPopularity([0, 19, 20, 79, 80, 100, undefined].map(at)).map(({ id, count }) => [id, count]),
+        [[0, 2], [20, 1], [40, 0], [60, 1], [80, 2]]);
+    assert.deepEqual(countByPopularity([at(undefined)]), []);
+});
+
+test('Dashboard: recaps of the months with songs, the last one first', () => {
+    const at = (month, id, artist, album) => ({
+        track: song(id, { artists: [{ name: artist }], album: { id: album, images: album ? [{ url: album }] : [] } }),
+        _addedAtMs: new Date(2026, month, 3).getTime()
+    });
+    const recaps = monthlyRecaps([
+        at(2, '1', 'Amr', 'x'), at(4, '2', 'Amr', 'x'), at(4, '3', 'Fairuz', 'x'), at(4, '4', 'Amr', 'y'), at(4, '5', 'Adele', null), undated
+    ]);
+    assert.deepEqual(recaps.map(({ id, tracks }) => [id, tracks.length]), [['2026-05', 4], ['2026-03', 1]]);
+    const [may] = recaps;
+    assert.equal(may.duration, '13 min');
+    assert.equal(may.artists.length, 2);
+    assert.equal(may.artists[0], 'Amr');
+    // Every album once, and none without a picture
+    assert.deepEqual(may.covers.map(([{ url }]) => url), ['x', 'y']);
+    assert.deepEqual(monthlyRecaps([undated]), []);
 });

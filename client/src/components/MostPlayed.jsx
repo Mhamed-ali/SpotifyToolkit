@@ -1,45 +1,35 @@
-import { Music2, UserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { goToSpotifyLogin } from '../config/workflows';
 import { TOP_RANGES } from '../hooks/useTopTracks';
+import { pickImage } from '../utils/images';
 import Button from './Button';
+import PlayableCover from './PlayableCover';
+import Shelf from './Shelf';
 
-const FIRST = 5;
+const FIRST = 10;
+const COVER_WIDTH = 300;
 
-const smallest = (images = []) => images[images.length - 1]?.url;
-
-function ShortList({ title, rows, icon: Icon, isRound }) {
+function ShelfItem({ place, name, note, children }) {
     return (
-        <div>
-            <h3>{title}</h3>
-            <ol className="ranking" aria-label={title}>
-                {rows.map(({ id, name, note, image }, i) => (
-                    <li key={id}>
-                        <span className="rank">{i + 1}</span>
-                        <span className={`cover ${isRound ? 'round' : ''}`}>
-                            {image ? <img src={image} alt="" loading="lazy" /> : <Icon size={18} aria-hidden="true" />}
-                        </span>
-                        <span className="grow">
-                            <strong dir="auto">{name}</strong>
-                            {note && <span className="note" dir="auto">{note}</span>}
-                        </span>
-                    </li>
-                ))}
-            </ol>
-        </div>
+        <li>
+            {children}
+            <span className="shelf-text">
+                <span className="rank">{place}</span>
+                <span className="grow">
+                    <strong dir="auto">{name}</strong>
+                    {note && <span className="note" dir="auto">{note}</span>}
+                </span>
+            </span>
+        </li>
     );
 }
 
 /** What the user played, which Spotify knows, next to what they added, which the rest of Insights shows. */
-function MostPlayed({ top, period, onOpenAll }) {
+function MostPlayed({ top, period, playingId, onPreview, onOpenAll }) {
     const range = TOP_RANGES.find(({ id }) => id === period.topRange).label.toLowerCase();
     const isOtherRange = !['365d', '180d', '30d'].includes(period.id);
-    const songs = top.items.slice(0, FIRST).map(({ track, _selectionKey }) => ({
-        id: _selectionKey,
-        name: track.name,
-        note: track.artists?.map(a => a.name).join(', '),
-        image: smallest(track.album?.images)
-    }));
-    const artists = top.artists.slice(0, FIRST).map(({ id, name, images }) => ({ id, name, image: smallest(images) }));
+    const songs = top.items.slice(0, FIRST);
+    const artists = top.artists.slice(0, FIRST);
 
     let message = null;
     if (top.isLoading) message = 'Loading...';
@@ -64,10 +54,27 @@ function MostPlayed({ top, period, onOpenAll }) {
             )}
             {message && <p role="status">{message}</p>}
             {songs.length > 0 && (
-                <div className="charts two">
-                    <ShortList title="Your top songs" rows={songs} icon={Music2} />
-                    {artists.length > 0 && <ShortList title="Your top artists" rows={artists} icon={UserRound} isRound />}
-                </div>
+                <Shelf title="Your top songs">
+                    {songs.map(({ track, _selectionKey }, i) => (
+                        <ShelfItem key={_selectionKey} place={i + 1} name={track.name} note={track.artists?.map(a => a.name).join(', ')}>
+                            <PlayableCover track={track} image={pickImage(track.album?.images, COVER_WIDTH)} playingId={playingId} onPreview={onPreview} />
+                        </ShelfItem>
+                    ))}
+                </Shelf>
+            )}
+            {songs.length > 0 && artists.length > 0 && (
+                <Shelf title="Your top artists">
+                    {artists.map(({ id, name, images }, i) => {
+                        const image = pickImage(images, COVER_WIDTH);
+                        return (
+                            <ShelfItem key={id} place={i + 1} name={name}>
+                                <span className="cover round">
+                                    {image ? <img src={image} alt="" loading="lazy" /> : <UserRound size={32} aria-hidden="true" />}
+                                </span>
+                            </ShelfItem>
+                        );
+                    })}
+                </Shelf>
             )}
         </section>
     );

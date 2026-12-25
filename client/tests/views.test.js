@@ -17,7 +17,8 @@ import { planRemoval, planReplacements, sortUnavailable } from '../src/services/
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
 import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, markArabic, mergeCopies } from '../src/services/trackViews.js';
-import { extractReleaseYear, formatDuration } from '../src/utils/formatters.js';
+import { describeAgo, describeDate, extractReleaseYear, formatDuration, plural, toDay } from '../src/utils/formatters.js';
+import { pickImage } from '../src/utils/images.js';
 import { normalizeRecordingTitle, normalizeTitle, remasterOf } from '../src/utils/textMatch.js';
 import { loaded, song } from './helpers.js';
 
@@ -30,6 +31,31 @@ test('Formatters', () => {
     assert.equal(formatDuration(-10), '0:00');
     assert.equal(extractReleaseYear('2022-09-20'), '2022');
     assert.equal(extractReleaseYear(null), '');
+    assert.equal(plural(1, 'song'), '1 song');
+    assert.equal(plural(0, 'song'), '0 songs');
+});
+
+test('Formatters: days, and how long ago', () => {
+    assert.equal(toDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+    assert.equal(describeDate('2024'), '2024');
+    assert.match(describeDate('2024-05'), /2024/);
+    assert.notEqual(describeDate('2024-05'), describeDate('2024-06'));
+    assert.match(describeDate('2024-05-17'), /17/);
+    const now = Date.parse('2026-12-25T12:00:00Z');
+    const words = (minutes) => describeAgo(now - minutes * 60000, now);
+    assert.match(words(5), /5/);
+    assert.match(words(59), /59/);
+    assert.match(words(125), /2/);
+    assert.match(words(3 * 24 * 60 + 30), /3/);
+    // The clock of this computer can be behind the one of Spotify
+    assert.equal(words(-5), words(0));
+});
+
+test('Pictures: the smallest one that is large enough', () => {
+    const images = [640, 300, 64].map(width => ({ url: `${width}`, width }));
+    assert.deepEqual([64, 100, 300, 600, 2000].map(width => pickImage(images, width)), ['64', '300', '300', '640', '640']);
+    assert.equal(pickImage([], 64), undefined);
+    assert.equal(pickImage(undefined, 64), undefined);
 });
 
 test('Playlists: Liked Songs, own and shared playlists can be edited', () => {
@@ -82,8 +108,8 @@ test('Insights: top artists, decades and totals', () => {
     assert.equal(calculateTopArtists(tracks, true).length, 2);
     assert.deepEqual(countByDecade(tracks), [{ decade: 2020, count: 1 }, { decade: 1990, count: 1 }]);
     // The song without a popularity does not pull the average down
-    assert.deepEqual(calculatePlaylistStats(tracks), { minutes: 62, duration: '1 hr 2 min', explicitPercent: 33, avgPopularity: 80 });
-    assert.deepEqual(calculatePlaylistStats([]), { minutes: 0, duration: '0 min', explicitPercent: 0, avgPopularity: null });
+    assert.deepEqual(calculatePlaylistStats(tracks), { minutes: 62, duration: '1 hr 2 min', averageMs: 1240000, explicitPercent: 33, avgPopularity: 80 });
+    assert.deepEqual(calculatePlaylistStats([]), { minutes: 0, duration: '0 min', averageMs: 0, explicitPercent: 0, avgPopularity: null });
 });
 
 test('Insights: genres split every song into one group, with unknown genres apart', () => {
@@ -94,6 +120,9 @@ test('Insights: genres split every song into one group, with unknown genres apar
     assert.deepEqual(counts, {
         'gen-arabic': 1, 'gen-hiphop': 1, 'gen-pop': 0, 'gen-rock': 1, 'gen-electronic': 0, 'gen-chill': 0, 'gen-unknown': 1
     });
+    // The largest first, and the unknown ones last
+    assert.equal(buckets.at(-1).id, 'gen-unknown');
+    assert.equal(splitByGenre([by('o'), by('o'), by('r')], genreMap)[0].id, 'gen-rock');
     assert.ok(buckets.every(b => b.pct === b.count * 25));
 });
 
@@ -170,6 +199,23 @@ test('Views: filters combine, and sorting comes last', () => {
     assert.deepEqual(show({ decade: 2000, onlyUnavailable: true }), ['3']);
     assert.deepEqual(show({ search: ' GUEST ' }, [tracks[0]]), ['1']);
     assert.deepEqual(show({ search: 'mix' }), ['2', '3', '1']);
+});
+
+test('Views: songs by country, popularity and day', () => {
+    const tracks = loaded('Mix', [
+        song('1', { popularity: 0 }), song('2', { popularity: 39 }), song('3', { popularity: 100 }), song('4')
+    ]).map((item, i) => ({ ...item, _addedAtMs: new Date(2026, 11, 20 + i, 23).getTime() }));
+    const countryMap = new Map([['artist-1', 'EG'], ['artist-2', 'EG'], ['artist-3', null]]);
+    const show = (filters) => idsOf(filterTracks(tracks, {
+        filters: { ...NO_FILTERS, ...filters }, genreTracks: null, countryMap, isArabicView: false, sortBy: 'default'
+    }));
+    assert.deepEqual(show({ country: 'EG' }), ['1', '2']);
+    assert.deepEqual(show({ country: 'unknown' }), ['3', '4']);
+    assert.deepEqual([0, 20, 40, 80].map(popularity => show({ popularity })), [['1'], ['2'], [], ['3']]);
+    assert.deepEqual(show({ day: '2026-12-21' }), ['2']);
+    assert.deepEqual(show({ added: '2026-12' }), ['1', '2', '3', '4']);
+    assert.deepEqual(show({ added: '2026-11' }), []);
+    assert.deepEqual(show({ added: '2026-12', day: '2026-12-22', country: 'EG' }), []);
 });
 
 const addedOn = (item, date) => ({ ...item, _addedAtMs: date ? Date.parse(date) : 0 });

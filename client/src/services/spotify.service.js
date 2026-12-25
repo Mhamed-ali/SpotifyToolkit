@@ -1,6 +1,7 @@
 import { PLAYLIST_IDS } from '../models/Playlist.js';
 import { createClientLogger } from '../utils/logger.js';
 import { getAccessToken, renewAccessToken } from './auth.service.js';
+import { inBatches } from '../utils/batches.js';
 
 const logger = createClientLogger('SpotifyService');
 
@@ -23,12 +24,6 @@ const REQUEST_TIMEOUT_MS = 30000;
 const MAX_RATE_LIMIT_WAIT_MS = 60000;
 
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-const inBatches = (list, size) => {
-    const batches = [];
-    for (let i = 0; i < list.length; i += size) batches.push(list.slice(i, i + size));
-    return batches;
-};
 
 /**
  * Sends one request to Spotify. Waits and retries when Spotify asks the app to slow down, and

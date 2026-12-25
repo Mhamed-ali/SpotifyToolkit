@@ -18,7 +18,7 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 | **Smart playlists** | Playlists that remember what belongs in them, such as "Arabic songs, added this year". One tap adds the new songs that fit. A song that you take out does not come back. |
 | **Compare** | What one playlist has and another does not, what both have, or both together. Adds what is missing with one tap. |
 | **Top songs** | Your 50 most played songs and artists, and your top genres, of the last 4 weeks, 6 months or 12 months, with arrows for what moved since your last visit. Also what you played last. |
-| **Insights** | A dashboard for all time, or the last year, 6, 3 or 1 months: what you added and when, playing time, artists, genres, decades, how well known your songs are, and what you play most. Every number explains itself. Choose a bar to see only those songs. Finds playable versions of songs that no longer play and puts them in their place. |
+| **Insights** | A dashboard for all time, or the last year, 6, 3 or 1 months. One chart shows your songs by genre, decade, country of the artist, popularity, over time, or in a calendar of every day; choose a part of it to see only those songs, and save them as a playlist. Also the songs and artists you play most, what you played last, and a recap of every month. Every number explains itself. Finds playable versions of songs that no longer play and puts them in their place. |
 
 **For the ticked songs, everywhere:** save to a new or existing playlist, **move** from one playlist to another, export to Excel, remove.
 
@@ -26,7 +26,7 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **Opening again is fast:** the browser remembers the songs of playlists that did not change since the last visit. Logging out removes them.
 
-**Look:** light, dark, or the same as the device. On phones there are tabs at the bottom, and the app can be added to the home screen.
+**Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. Choose one under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen.
 
 ---
 

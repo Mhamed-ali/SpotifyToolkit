@@ -32,13 +32,15 @@ const error = (status, message = 'Refused') => [status, { error: { status, messa
 
 export class FakeSpotify {
     /** `playlists` maps names to lists of songs, or to `{ owner, songs, ... }`. */
-    constructor({ liked = [], playlists = {}, catalog = [], genres = {}, top = [], recent = [] } = {}) {
+    constructor({ liked = [], playlists = {}, catalog = [], genres = {}, countries = {}, top = [], recent = [] } = {}) {
         this.liked = [...liked];
         this.playlists = Object.entries(playlists).map(([name, value], i) => {
             const { songs: list, ...rest } = Array.isArray(value) ? { songs: value } : value;
             return { id: `list${i}`, name, owner: ME, songs: [...list], ...rest };
         });
         this.genres = genres;
+        /** What Wikidata knows: artist ids and the codes of their countries */
+        this.countries = countries;
         this.top = top;
         this.recent = recent;
         this.searchResults = [];
@@ -107,6 +109,16 @@ export class FakeSpotify {
         if (method === 'GET') return [200, page(playlist.songs.map(s => ({ added_at: s.added, item: s })))];
         if (playlist.owner !== ME) return error(403, 'Forbidden');
         return this.change(method, playlist, body);
+    }
+
+    /** The answer of Wikidata, which the app asks for the countries of artists. */
+    async answerWikidata(query) {
+        this.requests.push('POST /wikidata');
+        const intercepted = await this.intercept('POST', '/wikidata', query);
+        if (intercepted) return intercepted;
+        const known = Object.entries(this.countries).filter(([id]) => query.includes(`"${id}"`));
+        const bindings = known.map(([id, code]) => ({ id: { value: id }, kind: { value: 'origin' }, code: { value: code } }));
+        return [200, { results: { bindings } }];
     }
 
     change(method, playlist, body) {

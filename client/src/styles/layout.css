@@ -149,13 +149,6 @@
 
 .account-menu .button { justify-content: flex-start; }
 
-.account-look {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 4px 4px 14px;
-}
-
 .avatar {
     display: grid;
     flex: none;

@@ -49,12 +49,14 @@ const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.le
 export const calculatePlaylistStats = (tracks = []) => {
     const songs = tracks.map(item => item?.track).filter(Boolean);
     const popularities = songs.map(t => t.popularity).filter(Number.isFinite);
-    const totalMinutes = Math.floor(songs.reduce((sum, t) => sum + (t.duration_ms || 0), 0) / 60000);
+    const totalMs = songs.reduce((sum, t) => sum + (t.duration_ms || 0), 0);
+    const totalMinutes = Math.floor(totalMs / 60000);
     const hours = Math.floor(totalMinutes / 60);
 
     return {
         minutes: totalMinutes,
         duration: hours > 0 ? `${hours} hr ${totalMinutes % 60} min` : `${totalMinutes} min`,
+        averageMs: songs.length > 0 ? totalMs / songs.length : 0,
         explicitPercent: songs.length > 0 ? Math.round((songs.filter(t => t.explicit).length / songs.length) * 100) : 0,
         avgPopularity: popularities.length > 0 ? Math.round(average(popularities)) : null
     };
@@ -353,7 +355,7 @@ const GENRE_BUCKETS = {
 export const genreNameOf = (id) => GENRE_BUCKETS[id?.replace('gen-', '')]?.name ?? null;
 
 /**
- * Groups tracks into genre families, with the size of each. `guesses` comes from guessGenres, and
+ * Groups tracks into genre families, the largest first and the unknown ones last. `guesses` comes from guessGenres, and
  * `guessed` counts the songs that are in a group because of it.
  */
 export const splitByGenre = (tracks = [], genreMap = new Map(), guesses = new Map()) => {
@@ -375,7 +377,7 @@ export const splitByGenre = (tracks = [], genreMap = new Map(), guesses = new Ma
         count: groups[key].length,
         guessed: guessed[key] || 0,
         pct: Math.round((groups[key].length / Math.max(1, tracks.length)) * 100)
-    }));
+    })).sort((a, b) => (a.id === 'gen-unknown') - (b.id === 'gen-unknown') || b.count - a.count);
 };
 
 /**

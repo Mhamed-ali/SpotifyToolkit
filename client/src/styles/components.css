@@ -41,6 +41,8 @@
     font-weight: 600;
 }
 
+.button.danger:hover:enabled { background: color-mix(in srgb, var(--danger-fill) 82%, #000); }
+
 .button.icon-only {
     width: 40px;
     padding: 0;
@@ -275,21 +277,29 @@
 .column {
     width: 100%;
     max-width: 46px;
-    height: calc(120px * var(--ratio));
+    height: calc(var(--column-height, 120px) * var(--ratio));
     min-height: 2px;
     border-radius: 4px 4px 0 0;
     background: var(--accent);
 }
 
 .columns button:hover:enabled .column { background: var(--accent-hover); }
+.columns [aria-pressed='true'] { border-radius: var(--radius-small); background: var(--accent-soft); }
 
 .column-count, .columns .note { font-size: 12px; }
 
 /* Insights */
 .facts {
+    --fact-size: 22px;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 16px 24px;
+}
+
+/* The playing time and the genre are longer than the other two */
+.facts.big {
+    --fact-size: 34px;
+    grid-template-columns: 1fr 1.6fr 1fr 1.6fr;
 }
 
 .facts dt {
@@ -345,13 +355,13 @@ a.button {
 }
 
 .facts dd:not(.note, .fact-help) {
-    font: 600 22px/1.3 var(--font-title);
+    font: 600 var(--fact-size)/1.3 var(--font-title);
     letter-spacing: -0.02em;
 }
 
 .charts {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
     gap: 14px;
 }
 
@@ -384,6 +394,167 @@ a.button {
     border-radius: 3px;
     background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 / var(--share) 100% var(--line);
 }
+
+.explorer { --column-height: 200px; }
+.explorer > .panel-head { flex-wrap: wrap; justify-content: space-between; }
+.explorer > .panel-head h2 { flex: none; }
+
+.view {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-height: 300px;
+}
+
+.explorer-results {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.explorer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* With all the width of the page, a bar fits beside its name */
+@media (min-width: 861px) {
+    .explorer .bars button {
+        display: grid;
+        grid-template-columns: 190px minmax(0, 1fr) 110px;
+        align-items: center;
+        gap: 14px;
+        padding-block: 7px;
+    }
+
+    .explorer .bars .note { grid-area: 1 / 3; }
+    .explorer .bar { grid-area: 1 / 2; height: 10px; }
+}
+
+.calendar {
+    display: flex;
+    gap: 3px;
+    padding: 2px;
+    overflow-x: auto;
+}
+
+.week, .week-days { display: grid; gap: 3px; }
+
+.week {
+    flex: 1 1 14px;
+    grid-template-rows: 18px;
+    align-content: start;
+    min-width: 14px;
+    max-width: 34px;
+}
+
+/* Below the names of the months */
+.week-days {
+    grid-template-rows: repeat(7, 1fr);
+    align-items: center;
+    width: 30px;
+    margin-top: 21px;
+    line-height: 1;
+}
+.week .note { width: 0; font-size: 12px; line-height: 1; white-space: nowrap; }
+.week > :not(.note) { aspect-ratio: 1; }
+
+.day {
+    --strength: 0%;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--accent) var(--strength), var(--line));
+}
+
+.day[data-level='1'] { --strength: 30%; }
+.day[data-level='2'] { --strength: 52%; }
+.day[data-level='3'] { --strength: 76%; }
+.day[data-level='4'] { --strength: 100%; }
+button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); outline-offset: 0; }
+
+.calendar-key {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.calendar-key .day { width: 12px; height: 12px; }
+
+.shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.shelf-moves { display: flex; }
+
+/* The frame of the focus needs room inside the box that scrolls */
+.shelf ol {
+    display: grid;
+    grid-auto-columns: 148px;
+    grid-auto-flow: column;
+    gap: 16px;
+    margin: 0 -4px;
+    padding: 4px 4px 12px;
+    overflow-x: auto;
+    list-style: none;
+    scroll-padding-inline: 4px;
+    scroll-snap-type: x proximity;
+}
+
+.shelf li {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    scroll-snap-align: start;
+}
+
+.shelf .cover {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+}
+
+.shelf .cover.round { border-radius: 50%; }
+.shelf .cover svg { width: 32px; height: 32px; }
+.shelf li:hover .cover button { opacity: 1; }
+
+.shelf-text { display: flex; align-items: baseline; gap: 8px; }
+.shelf .rank { min-width: 0; text-align: start; }
+.shelf .grow > * { display: block; }
+
+.shelf strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.35;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.shelf .grow .note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.collage { grid-template-columns: 1fr 1fr; }
+.shelf .recap { gap: 3px; }
+.shelf ol:has(.recap) { grid-auto-columns: 156px; }
+.recap .cover { margin-bottom: 5px; }
+.recap-actions { display: flex; margin-top: auto; padding-top: 6px; }
+
+.last-played {
+    display: grid;
+    gap: 10px;
+    padding: 0;
+    list-style: none;
+}
+
+/* As high as the block with a button in its head */
+.charts:has(.last-played) .panel-head { min-height: 40px; }
+.last-played li { display: flex; align-items: center; gap: 12px; }
+.last-played .cover { flex: none; }
+.last-played li:hover .cover button { opacity: 1; }
+.last-played .grow > * { display: block; }
+.last-played time { flex: none; }
 
 /* Top songs */
 .ranking {
@@ -578,6 +749,7 @@ a.button {
 
 /* Without a mouse there is nothing to hover with */
 @media (hover: none) {
+    .shelf-moves { display: none; }
     .cover button { background: rgb(0 0 0 / 0.35); opacity: 1; }
     .cover:has(button) > svg { visibility: hidden; }
 }
@@ -828,6 +1000,90 @@ a.button {
 
 .field-grid .check { min-height: 36px; }
 
+/* The themes, each with a small picture in its own colors and type */
+.skins {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 14px;
+}
+
+.skin {
+    display: grid;
+    align-content: start;
+    gap: 9px;
+    cursor: pointer;
+}
+
+.scene {
+    display: grid;
+    grid-template-columns: 22% 1fr;
+    height: 118px;
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 21px;
+    box-shadow: 0 0 0 1px var(--line-strong);
+    overflow: hidden;
+}
+
+.skin:hover .scene { box-shadow: 0 0 0 2px var(--line-strong); }
+.skin:has(:checked) .scene { box-shadow: 0 0 0 3px var(--accent); }
+
+.scene-side {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    padding: 14px 8px;
+    background: var(--side);
+}
+
+.scene-side i {
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line-strong);
+}
+
+.scene-side i:first-child { background: var(--accent); }
+
+.scene-page {
+    display: grid;
+    align-content: center;
+    gap: 9px;
+    padding: 0 12px;
+}
+
+.scene-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font: 600 1em/1.2 var(--font-title);
+    white-space: nowrap;
+}
+
+.scene-title span { color: var(--accent); }
+
+.scene-bar {
+    height: 7px;
+    border-radius: 4px;
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 / 24% 100% var(--line);
+}
+
+.scene-song {
+    height: 12px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--line-strong) 12px, transparent 12px 18px, var(--line) 18px);
+}
+
+.skins-look {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+}
+
+.skins-look .segments button { gap: 7px; }
+
 /* Login */
 .login {
     display: grid;
@@ -882,11 +1138,22 @@ a.button {
 @media (max-width: 860px) {
     .panel { padding: 15px 16px; }
     .charts, .charts.two, .compare-pickers { grid-template-columns: minmax(0, 1fr); }
-    .facts { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    .facts, .facts.big { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    .facts.big { --fact-size: 26px; }
+    .explorer { --column-height: 150px; }
+    .explorer .segments { flex-wrap: wrap; }
+    .explorer .segments button { flex-basis: 30%; }
+    .explorer-actions { width: 100%; }
+    .explorer-actions .button { padding: 0 12px; }
+    .view { min-height: 0; }
+    /* One month has room for days that are easy to tap */
+    .week { min-width: 20px; max-width: 44px; }
+    .shelf ol { grid-auto-columns: 132px; gap: 12px; }
+    .columns:has(> :nth-child(20)) .column-count { visibility: hidden; }
     .fact button { width: 40px; height: 40px; margin: -8px 0; }
     .fact:nth-child(even) .fact-help { inset-inline: auto 0; }
     .segments { width: 100%; }
-    .account-look .segments, .dialog-body > .segments { width: auto; }
+    .dialog-body > .segments { width: auto; }
     .segments button { min-width: 42px; min-height: 40px; padding: 0 8px; }
     .options summary .note { flex-basis: 100%; }
 
@@ -933,6 +1200,10 @@ a.button {
     }
 
     .toast { max-width: none; }
+    .skins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .scene { height: 104px; font-size: 16px; }
+    .scene-side { padding: 12px 6px; }
+    .scene-page { gap: 8px; padding: 0 10px; }
     .dialog-actions .button { flex: 1 1 auto; }
     .button.icon-only { width: 44px; min-height: 44px; }
 }

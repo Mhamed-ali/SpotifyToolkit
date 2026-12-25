@@ -1,0 +1,451 @@
+/* White walls, black type: the covers are the only color */
+[data-skin='gallery'] {
+    --font-title: 'Readex Pro Variable', system-ui, sans-serif;
+    --font-text: 'Readex Pro Variable', system-ui, sans-serif;
+    --radius: 18px;
+    --radius-small: 11px;
+    --shadow: 0 18px 44px rgb(0 0 0 / 0.6);
+    --bg: #000000;
+    --side: #000000;
+    --surface: #141415;
+    --hover: #1d1d1f;
+    --raised: #39393d;
+    --line: #2a2a2d;
+    --line-strong: #56565c;
+    --text: #f6f6f7;
+    --muted: #a6a6ad;
+    --accent: #ffffff;
+    --accent-hover: #dcdce0;
+    --on-accent: #000000;
+    --accent-soft: #252528;
+    --danger: #ff9187;
+    --danger-soft: #3b1715;
+    --danger-fill: #d23b30;
+    --warn: #f0b75c;
+    --invert: #f6f6f7;
+    --on-invert: #000000;
+}
+
+[data-skin='gallery'][data-theme='light'] {
+    --bg: #ffffff;
+    --side: #ffffff;
+    --surface: #f4f4f5;
+    --hover: #ececee;
+    --raised: #ffffff;
+    --line: #e2e2e5;
+    --line-strong: #b4b4ba;
+    --text: #0b0b0c;
+    --muted: #5d5d64;
+    --accent: #0b0b0c;
+    --accent-hover: #35353a;
+    --on-accent: #ffffff;
+    --accent-soft: #ececee;
+    --danger: #b3261e;
+    --danger-soft: #fde7e4;
+    --danger-fill: #c42b21;
+    --warn: #855400;
+    --invert: #0b0b0c;
+    --on-invert: #ffffff;
+    --shadow: 0 18px 44px rgb(0 0 0 / 0.2);
+}
+
+[data-skin='gallery'] {
+    body {
+        font-size: 15px;
+        font-weight: 300;
+        line-height: 1.5;
+    }
+
+    h1 {
+        font-size: 50px;
+        font-weight: 300;
+        letter-spacing: -0.045em;
+        line-height: 1.08;
+    }
+
+    h2 {
+        font-size: 18px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+    }
+
+    h3 {
+        font-weight: 500;
+    }
+
+    strong {
+        font-weight: 500;
+    }
+
+    .count {
+        font-size: 50px;
+        font-weight: 200;
+        letter-spacing: -0.045em;
+    }
+
+    .page {
+        gap: 26px;
+        padding-top: 40px;
+    }
+
+    .sidebar {
+        border: 0;
+        padding-inline: 16px 8px;
+    }
+
+    .playlists,
+    .account {
+        border: 0;
+    }
+
+    .tools button,
+    .playlist-rows button {
+        border-radius: 20px;
+        padding-inline: 14px;
+    }
+
+    .tools [aria-current],
+    .playlist-rows [aria-pressed='true'] {
+        font-weight: 500;
+    }
+
+    .tools [aria-current] {
+        background: var(--accent);
+        color: var(--on-accent);
+    }
+
+    .tools [aria-current] :is(svg, span) {
+        color: inherit;
+    }
+
+    .playlist-rows .ellipsis {
+        line-height: 2;
+    }
+
+    .logo {
+        font-weight: 500;
+    }
+
+    .button {
+        border-radius: 22px;
+        border-color: transparent;
+        background: var(--accent-soft);
+        font-weight: 400;
+        padding-inline: 18px;
+    }
+
+    .button.quiet {
+        background: none;
+    }
+
+    .button.primary {
+        background: var(--accent);
+        font-weight: 500;
+    }
+
+    .button.danger {
+        background: var(--danger-fill);
+        font-weight: 500;
+    }
+
+    .button:not(.primary, .danger):hover:enabled {
+        background: var(--line);
+    }
+
+    :is(.panel, .dialog) .button:not(.quiet, .primary, .danger) {
+        background: var(--bg);
+    }
+
+    &[data-theme='light'] :is(.panel, .dialog) .button:not(.quiet, .primary, .danger) {
+        box-shadow: 0 0 0 1px var(--line);
+    }
+
+    .button.icon-only {
+        padding: 0;
+    }
+
+    input:is([type='search'], [type='text']),
+    select {
+        border-color: transparent;
+        border-radius: 20px;
+        background-color: var(--accent-soft);
+        padding-inline-start: 16px;
+    }
+
+    .segments {
+        border-radius: 22px;
+        background: var(--accent-soft);
+    }
+
+    :is(.panel, .options, .dialog) :is(.segments, select, input:is([type='search'], [type='text'])) {
+        background-color: var(--bg);
+    }
+
+    .backdrop {
+        background: rgb(0 0 0 / 0.5);
+    }
+
+    .song.ticked {
+        box-shadow: inset 0 0 0 1px var(--line-strong);
+    }
+
+    .segments button {
+        border-radius: 19px;
+        font-weight: 400;
+        padding-inline: 16px;
+    }
+
+    .segments [aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--on-accent);
+        box-shadow: none;
+    }
+
+    .panel,
+    .options {
+        border-color: transparent;
+        padding: 24px 26px;
+    }
+
+    .options {
+        padding: 0;
+        background: var(--surface);
+    }
+
+    .overview {
+        gap: 18px;
+    }
+
+    .overview-text {
+        font-size: 30px;
+        font-weight: 200;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+    }
+
+    .overview-text strong {
+        display: block;
+        font-size: 112px;
+        font-weight: 200;
+        letter-spacing: -0.065em;
+        line-height: 0.95;
+        margin-inline-start: -5px;
+    }
+
+    .share-bar {
+        height: 4px;
+        border-radius: 2px;
+    }
+
+    .dot {
+        border-radius: 50%;
+    }
+
+    .task-count {
+        font-size: 40px;
+        font-weight: 200;
+        letter-spacing: -0.05em;
+    }
+
+    .column {
+        max-width: 26px;
+        border-radius: 13px;
+    }
+
+    .bar {
+        height: 3px;
+    }
+
+    .facts {
+        --fact-size: 36px;
+        gap: 26px 24px;
+    }
+
+    .facts.big {
+        --fact-size: 47px;
+    }
+
+    .facts dd:not(.note, .fact-help) {
+        font-size: var(--fact-size);
+        font-weight: 200;
+        letter-spacing: -0.045em;
+        line-height: 1.2;
+    }
+
+    .ranking,
+    .ranking li {
+        border-color: transparent;
+    }
+
+    .ranking li {
+        min-height: 68px;
+        padding-inline: 0;
+    }
+
+    .ranking .cover {
+        width: 52px;
+        height: 52px;
+        border-radius: 8px;
+    }
+
+    .ranking .cover.round {
+        border-radius: 50%;
+    }
+
+    .rank {
+        min-width: 20px;
+        font-weight: 300;
+    }
+
+    .tag {
+        border-radius: 10px;
+        padding-inline: 9px;
+    }
+
+    .tag.good {
+        background: var(--accent) !important;
+        color: var(--on-accent);
+        font-weight: 500;
+    }
+
+    .tag.bad {
+        font-weight: 500;
+    }
+
+    .songs {
+        border: 0;
+    }
+
+    .song {
+        border: 0;
+        border-radius: 14px;
+        contain-intrinsic-size: auto 76px;
+    }
+
+    .song-title {
+        font-weight: 400;
+        font-size: 16px;
+    }
+
+    .songs .cover {
+        width: 60px;
+        height: 60px;
+        border-radius: 9px;
+    }
+
+    .selection-bar {
+        border-radius: 30px;
+        padding: 6px;
+    }
+
+    .selection-bar button {
+        border-radius: 24px;
+        padding-inline: 16px;
+        font-weight: 500;
+    }
+
+    /* Its picture in the theme dialog */
+    &.scene .scene-title {
+        font-size: 1.2em;
+        font-weight: 200;
+        letter-spacing: -0.04em;
+    }
+
+    &.scene .scene-bar {
+        height: 3px;
+    }
+
+    &.scene .scene-song {
+        height: 18px;
+        background: linear-gradient(90deg, var(--line-strong) 18px, transparent 18px 26px, var(--line) 26px);
+    }
+
+    @media (min-width: 1200px) {
+        .songs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 2px 20px;
+        }
+
+        .song {
+            grid-template-columns: 18px 60px minmax(0, 1fr) auto;
+        }
+
+        .song > * {
+            grid-row: 1 / 3;
+        }
+
+        .song > .song-time {
+            grid-row: 1;
+            align-self: end;
+        }
+
+        .song > .song-playlists {
+            grid-row: 2;
+            grid-column: 4;
+            align-self: start;
+            justify-content: flex-end;
+            max-width: 140px;
+            font-size: 13px;
+        }
+
+        .song > .song-actions {
+            grid-row: 3;
+        }
+    }
+
+    @media (max-width: 860px) {
+        .facts.big {
+            --fact-size: 31px;
+        }
+
+        .share {
+            align-content: center;
+            min-height: 44px;
+        }
+
+        .song.ticked {
+            box-shadow: none;
+        }
+
+        .page {
+            gap: 18px;
+            padding-top: 22px;
+        }
+
+        h1,
+        .count {
+            font-size: 36px;
+        }
+
+        .sidebar {
+            background: var(--bg);
+        }
+
+        .panel {
+            padding: 18px;
+        }
+
+        .overview-text {
+            font-size: 22px;
+        }
+
+        .overview-text strong {
+            font-size: 76px;
+        }
+
+        .song {
+            border-radius: 0;
+            grid-template-columns: 22px 60px minmax(0, 1fr) auto;
+            padding-block: 8px;
+        }
+
+        .selection-bar button {
+            padding: 0 4px;
+        }
+
+        .options {
+            padding: 0;
+        }
+    }
+}

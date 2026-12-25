@@ -12,7 +12,7 @@ const MORE_ROWS = 250;
  */
 function SongList({
     tracks, isLoading, emptyText, showReasons, isTicked, duplicateStatus, ranks, replacementSearch, playingId, isBusy,
-    onToggle, onPreview, onReplace
+    hasLargeCovers = false, onToggle, onPreview, onReplace
 }) {
     const [limit, setLimit] = useState(FIRST_ROWS);
 
@@ -47,6 +47,7 @@ function SongList({
                         searchState={searchStateOf(item)}
                         playingId={playingId}
                         isBusy={isBusy}
+                        hasLargeCover={hasLargeCovers}
                         onToggle={onToggle}
                         onPreview={onPreview}
                         onReplace={onReplace}

@@ -1,6 +1,7 @@
 import { PLAYLIST_IDS } from '../models/Playlist.js';
 import { comparePlaylistTracks } from './analysis.utils.js';
 import { planReorderMoves } from './playlistOrder.js';
+import { inBatches } from '../utils/batches.js';
 
 /**
  * Every change the app makes to the songs in a playlist, except Save Order (playlistOrder.js).
@@ -25,12 +26,6 @@ const countUris = (uris) => {
     const counts = new Map();
     uris.forEach(uri => counts.set(uri, (counts.get(uri) || 0) + 1));
     return counts;
-};
-
-const inBatches = (list, size) => {
-    const batches = [];
-    for (let i = 0; i < list.length; i += size) batches.push(list.slice(i, i + size));
-    return batches;
 };
 
 /** The entries of `wanted` that `current` does not hold, counting copies. */

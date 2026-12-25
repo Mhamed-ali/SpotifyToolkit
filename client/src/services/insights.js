@@ -1,5 +1,7 @@
 /** The numbers of the Insights dashboard. Every period is a value of `filters.added`. */
-import { addedDuring, countByYearAdded } from './trackViews.js';
+import { calculatePlaylistStats, calculateTopArtists } from './analysis.utils.js';
+import { addedDuring, countByYearAdded, describeBand, popularityBand } from './trackViews.js';
+import { describeDate, plural, toDay } from '../utils/formatters.js';
 
 /**
  * `topRange` is the Spotify list of most played songs that fits the period best. Spotify has only three:
@@ -13,10 +15,10 @@ export const PERIODS = [
     { id: '30d', label: '1 month', text: 'Songs you added in the last 30 days.', topRange: 'short_term' }
 ];
 
-/** The period, also for a choice that only the list of songs offers, such as one year. */
+/** The period, also for one that is not in the list, such as a year from a chart or a month from the recaps. */
 export const findPeriod = (added) => PERIODS.find(({ id }) => id === added) ?? {
     id: added,
-    text: added === 'this-year' ? 'Songs you added this year.' : `Songs you added in ${added}.`,
+    text: added === 'this-year' ? 'Songs you added this year.' : `Songs you added in ${describeDate(added)}.`,
     topRange: 'long_term'
 };
 
@@ -24,6 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_YEARS = 14;
 // How many days one column covers in the short periods
 const DAYS_PER_COLUMN = { '90d': 10, '30d': 3 };
+
+// The days of a month that have room for a number below their column
+const DAY_LABELS = new Set([1, 5, 10, 15, 20, 25, 30]);
 
 const lengthInDays = (added) => (/^\d+d$/.test(added) ? parseInt(added, 10) : null);
 
@@ -41,6 +46,24 @@ const byDays = (tracks, days, size, now) => Array.from({ length: days / size }, 
     };
 });
 
+/** Every day from `start` to `end`, as `{ id, date, count }`, where `id` is a day such as "2026-12-24". */
+const listDays = (tracks, start, end) => {
+    const counts = new Map();
+    tracks.filter(item => item._addedAtMs > 0).forEach(({ _addedAtMs: at }) => {
+        const id = toDay(new Date(at));
+        counts.set(id, (counts.get(id) || 0) + 1);
+    });
+    const days = [];
+    for (let date = new Date(start.getFullYear(), start.getMonth(), start.getDate()); date <= end;
+        date = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)) {
+        const id = toDay(date);
+        days.push({ id, date, count: counts.get(id) || 0 });
+    }
+    return days;
+};
+
+const monthOf = (date) => toDay(date).slice(0, 7);
+
 const byMonths = (tracks, start, end) => {
     const counts = new Map();
     for (let month = new Date(start.getFullYear(), start.getMonth()); month <= end; month = new Date(month.getFullYear(), month.getMonth() + 1)) {
@@ -52,16 +75,28 @@ const byMonths = (tracks, start, end) => {
         if (counts.has(month)) counts.set(month, counts.get(month) + 1);
     });
     return [...counts].map(([month, count]) => ({
-        id: String(month),
+        id: monthOf(new Date(month)),
         label: new Date(month).toLocaleDateString([], { month: 'short' }),
-        name: `added in ${new Date(month).toLocaleDateString([], { month: 'long', year: 'numeric' })}`,
+        name: `added in ${describeDate(monthOf(new Date(month)))}`,
         count
     }));
 };
 
+/** The first and last day of a period, never after today. All time gives the last 12 months. */
+const boundsOf = (added, now) => {
+    const today = new Date(now);
+    const days = added === 'any' ? 365 : lengthInDays(added);
+    if (days) return { start: new Date(now - days * DAY_MS), end: today };
+    const [year, month] = added === 'this-year' ? [today.getFullYear()] : added.split('-').map(Number);
+    const start = new Date(year, month ? month - 1 : 0);
+    const end = month ? new Date(year, month, 0) : new Date(year, 11, 31);
+    return { start, end: end > today && start <= today ? today : end };
+};
+
 /**
  * How many songs were added over time, as `{ unit, columns }` for a ColumnChart. `unit` is 'year',
- * 'month' or 'days'. `tracks` are the songs of the period.
+ * 'month', 'days' or 'day'. The ids of years, months and days are values of `filters.added`.
+ * `tracks` are the songs of the period.
  */
 export const countOverTime = (tracks, added, now = Date.now()) => {
     if (added === 'any') {
@@ -72,12 +107,78 @@ export const countOverTime = (tracks, added, now = Date.now()) => {
     if (DAYS_PER_COLUMN[added]) {
         return { unit: 'days', columns: byDays(tracks, lengthInDays(added), DAYS_PER_COLUMN[added], now) };
     }
-    const today = new Date(now);
-    const days = lengthInDays(added);
-    const year = added === 'this-year' ? today.getFullYear() : Number(added);
-    const start = days ? new Date(now - days * DAY_MS) : new Date(year, 0);
-    const end = days || year === today.getFullYear() ? today : new Date(year, 11);
+    const { start, end } = boundsOf(added, now);
+    if (/^\d+-\d+$/.test(added)) {
+        const columns = listDays(tracks, start, end)
+            .map(({ id, date, count }) => ({ id, label: DAY_LABELS.has(date.getDate()) ? date.getDate() : null, name: `added on ${describeDate(id)}`, count }));
+        return { unit: 'day', columns };
+    }
     return { unit: 'month', columns: byMonths(tracks, start, end) };
+};
+
+const LEVELS = 4;
+
+/**
+ * The days of a period in weeks that start on Sunday, as a list of `{ id, month, days }`. `days` has seven
+ * places, with null outside the period, or `{ id, name, count, level }`. `level` goes from 0, for no songs,
+ * to 4. It compares a day with the other days, so that one day with hundreds of songs does not make all the others
+ * look empty. `month` is a name above the week in which a month starts.
+ */
+export const calendarOf = (tracks, added, now = Date.now()) => {
+    const { start, end } = boundsOf(added, now);
+    const days = listDays(tracks, start, end);
+    const counts = [...new Set(days.map(({ count }) => count).filter(count => count > 0))].sort((a, b) => a - b);
+    const levelOf = (count) => (count === 0 ? 0 : Math.ceil(((counts.indexOf(count) + 1) / counts.length) * LEVELS));
+
+    const places = [...Array(days[0].date.getDay()).fill(null), ...days.map(({ id, date, count }) => ({
+        id,
+        name: `${plural(count, 'song')} added on ${describeDate(id)}`,
+        month: date.getDate() === 1 ? date.toLocaleDateString([], { month: 'short' }) : null,
+        count,
+        level: levelOf(count)
+    }))];
+    return Array.from({ length: Math.ceil(places.length / 7) }, (_, i) => {
+        const week = Array.from({ length: 7 }, (_, day) => places[i * 7 + day] ?? null);
+        return { id: week.find(Boolean).id, month: week.find(day => day?.month)?.month ?? null, days: week };
+    });
+};
+
+/** How many songs are how well known, from the least to the best known, for a ColumnChart. Empty if Spotify did not say. */
+export const countByPopularity = (tracks) => {
+    const bands = tracks.map(({ track }) => popularityBand(track)).filter(band => band !== null);
+    return bands.length === 0 ? [] : [0, 20, 40, 60, 80].map(band => ({
+        id: band,
+        label: describeBand(band).replace(' to ', '-'),
+        name: `with a popularity of ${describeBand(band)}`,
+        count: bands.filter(other => other === band).length
+    }));
+};
+
+const MAX_COVERS = 4;
+const RECAP_ARTISTS = 2;
+
+/**
+ * What was added in each month, the last one first, as `{ id, name, tracks, duration, artists, covers }`. Months
+ * without songs are left out. `covers` holds the pictures of up to four different albums, as Spotify sends them.
+ */
+export const monthlyRecaps = (tracks) => {
+    const months = new Map();
+    tracks.filter(item => item._addedAtMs > 0).forEach(item => {
+        const id = monthOf(new Date(item._addedAtMs));
+        if (!months.has(id)) months.set(id, []);
+        months.get(id).push(item);
+    });
+    return [...months].sort(([a], [b]) => b.localeCompare(a)).map(([id, items]) => {
+        const albums = new Map(items.map(({ track }) => track.album).filter(album => album?.images?.length > 0).map(album => [album.id, album.images]));
+        return {
+            id,
+            name: describeDate(id),
+            tracks: items,
+            duration: calculatePlaylistStats(items).duration,
+            artists: calculateTopArtists(items).slice(0, RECAP_ARTISTS).map(({ name }) => name),
+            covers: [...albums.values()].slice(0, MAX_COVERS)
+        };
+    });
 };
 
 /** How many songs were added in the same number of days before the period, or null if it has no such time. */
@@ -109,7 +210,7 @@ export const busiestMonth = (tracks) => {
     const times = dated.map(item => item._addedAtMs);
     const [first, last] = times.reduce(([min, max], at) => [Math.min(min, at), Math.max(max, at)], [Infinity, 0]);
     const best = byMonths(dated, new Date(first), new Date(last)).reduce((a, b) => (b.count > a.count ? b : a));
-    return { name: new Date(Number(best.id)).toLocaleDateString([], { month: 'short', year: 'numeric' }), count: best.count };
+    return { name: new Date(`${best.id}-01T00:00`).toLocaleDateString([], { month: 'short', year: 'numeric' }), count: best.count };
 };
 
 /**

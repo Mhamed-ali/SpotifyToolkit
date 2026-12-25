@@ -1,6 +1,6 @@
 # 🏗️ System Architecture — Spotify Toolkit 3.0
 
-**Last Updated:** December 24, 2026  
+**Last Updated:** December 25, 2026  
 **Live Deployment:** [https://toolify.ddns.net](https://toolify.ddns.net)
 
 ---
@@ -35,9 +35,12 @@ flowchart LR
         WEBAPI["api.spotify.com/v1\n(Playlists, Tracks, Artists, Search, Top)"]
     end
 
+    WIKI["query.wikidata.org\n(Countries of artists)"]
+
     Browser -->|"/login, /api/auth/*"| NGX
     PM2 -->|"Client ID + Secret"| ACCOUNTS
     SS -->|"Bearer Token (Direct HTTPS)"| WEBAPI
+    DOM -->|"Ids of artists, without a token"| WIKI
 ```
 
 ---
@@ -52,17 +55,18 @@ client/src/
 ├── components/
 │   ├── Sidebar.jsx, PhoneTabs.jsx        # The menu: tools, playlists, account. Tabs on phones
 │   ├── HomePage, SmartPage, ComparePanel, TopTracksPanel, InsightsPanel, OptionsPanel
-│   ├── Fact, ColumnChart, MostPlayed   # Parts of Insights: a number with its explanation, songs over time, top five
+│   ├── InsightsNumbers, Explorer, Calendar, MostPlayed, LastPlayed, Recaps   # Parts of Insights
+│   ├── Fact, ColumnChart, BarList, Shelf, PlayableCover   # A number with its explanation, charts, a row of pictures, a cover that plays
 │   ├── Ranking, RankChange       # Top artists and genres, and what moved
 │   ├── SongToolbar, SongList, SongRow, SelectionBar   # The list, and what to do with ticked songs
-│   ├── Button, SegmentedControl, Modal, BarList       # Building blocks
-│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct
+│   ├── Button, SegmentedControl, Modal                # Building blocks
+│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme
 ├── hooks/
 │   ├── useLibrary.js             # Login, profile and the list of playlists
 │   ├── useTrackStore.js          # The songs of every playlist loaded so far, and what is missing
 │   ├── useSongViews.js           # The lists and counts that the screens show
 │   ├── useTicks.js               # Which songs are ticked
-│   ├── useArtistGenres.js        # Genres by artist id
+│   ├── useArtistLookup.js        # Genres and countries by artist id
 │   ├── usePlaylistActions.js     # Runs one change at a time, reports the result and offers Undo
 │   ├── useSmartPlaylists.js      # The rules of smart playlists
 │   ├── useReplacementSearch.js   # Playable versions of unavailable songs
@@ -73,7 +77,8 @@ client/src/
 │   ├── auth.service.js           # The access token, in memory only, and its renewal
 │   ├── spotify.service.js        # All Spotify requests, with waiting, retries and time limits
 │   ├── playlistChanges.js        # Remove, Replace, Add, Move, Create and Undo: re-read, back up, write, verify
-│   ├── songCache.js              # Songs and genres of the last visit, in IndexedDB
+│   ├── songCache.js              # Songs, genres and countries of the last visit, in IndexedDB
+│   ├── countries.js              # Where artists come from, asked at Wikidata
 │   ├── topCharts.js              # Genre ranking, and what moved since the last visit
 │   ├── playlistOrder.js          # Sorting and shuffling. Save this order only ever moves songs
 │   ├── playlistBackups.js        # Backups in the browser, grouped by change, and as a file
@@ -89,15 +94,18 @@ client/src/
 │   ├── ExcelExporter.js          # .xlsx files. The Excel library loads only when it is needed
 │   └── scanStatus.js             # The text and percentage of the loading bar
 ├── styles/                       # tokens (colors, light and dark), base, layout, components
+│   └── themes/                   # What each theme changes: hifi, poster, mixtape, gallery
 ├── providers/ProviderFactory.js  # The Spotify functions the app uses, and link parsing
-├── config/                       # Tools, and the settings that the browser remembers
+├── config/                       # Tools, themes (skins.js), and the settings that the browser remembers
 ├── models/Playlist.js            # Liked Songs as a playlist, and who can edit what
 └── utils/                        # Dates and durations, comparing titles, downloads, log
 ```
 
-**Look:** every color is a variable in `styles/tokens.css`, once for dark and once for light. `index.html` sets the look before the first paint, and `useTheme.js` keeps it up to date. The fonts are part of the build, so nothing is loaded from other sites.
+**Look:** every color is a variable in `styles/tokens.css`, once for dark and once for light. `index.html` sets the look before the first paint, and `useTheme.js` keeps it up to date. The fonts are part of the build, so they are not loaded from other sites.
 
-**What the browser stores** (localStorage): options (`toolkit_options`), the look (`toolkit_theme`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`) corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). The songs of the last visit are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
+**Themes:** in the code a theme is a *skin*, because `theme` is light or dark. `<html>` has both as `data-skin` and `data-theme`. Classic is `styles/tokens.css` alone. Every other skin is one file in `styles/themes/` that replaces the colors and fonts and restyles what makes it different; the components are the same. A browser loads only the fonts of the chosen skin. To add one: a line in `config/skins.js`, a file in `styles/themes/`, and its imports in `main.jsx`. The screen tests then check it on every screen, light and dark.
+
+**What the browser stores** (localStorage): options (`toolkit_options`), light or dark (`toolkit_theme`), the theme (`toolkit_skin`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`) corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). The songs of the last visit, and the genres and countries of their artists, are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
 
 ---
 
@@ -112,7 +120,7 @@ Playlists load one after another, each with 5 requests at a time, and the list f
 - **The next visit** loads only what changed (`songCache.js`). Spotify gives a playlist a new `snapshot_id` with every change, so a playlist with the same `snapshot_id` and total comes from the browser. Liked Songs has no `snapshot_id`: a new song goes to the first page and removing one changes the total, so if both are the same, the rest is not loaded. A playlist is forgotten when the app changes it, songs are kept for at most a week, and incomplete playlists are never kept. Changes to playlists do not rely on this: they always read the playlist from Spotify first.
 - Requests wait as long as Spotify asks (`429`), up to a minute. Reads are repeated after a lost connection or server error. A `POST` is never sent twice, because it could add songs twice.
 - When the access token expires during a long job, it is renewed once for all requests. If the login itself has ended, the app stops and returns to the login screen.
-- Artists whose genres could not be loaded are remembered (`failedIds` in `useArtistGenres.js`), so Insights can tell them from artists without a genre and load them again.
+- Artists whose genres could not be loaded are remembered (`failedIds` in `useArtistLookup.js`), so Insights can tell them from artists without a genre and load them again.
 
 ---
 
@@ -185,6 +193,12 @@ A smart playlist is a normal playlist on Spotify, with a rule that the browser r
 
 ### 3.9 📊 Insights (`insights.js`)
 A period is a value of the "date added" filter, so the numbers, the charts and the list below them always show the same songs. A song in several playlists counts once, on the day the user first added it (`withOwnDates` in `trackViews.js`, `isAddedBy` in `Playlist.js`). Songs that only others added have no day, so they are in the numbers for all time but in no shorter period. `PERIODS` also names the top list of Spotify that fits each period best.
+
+- **Explorer** is one chart with six views. What the user chooses in it is a normal filter of the list (`genreId`, `decade`, `country`, `popularity`, `day`), and a year or month becomes the period. A day is dropped when the period changes.
+- **The calendar** (`calendarOf`) compares each day with the other days that have songs, in four levels, so that one day with hundreds of songs does not make the rest look empty.
+- **Countries** (`countries.js`) are looked up in Wikidata, because Spotify does not say where an artist is from. The browser asks only when the user opens that view, 250 artists per request, and sends nothing but their Spotify ids. The country is the one of the band or its founding, or the citizenship of the person; with several, the one they were born in. A song counts for its main artist. The answers are kept with the genres. A group that fails can be asked again.
+- **Smart playlists** cannot be made from a country or a day: countries are not known until that view is opened, and no songs are added to a day in the past.
+- **Monthly recaps** (`monthlyRecaps`) cover every month with songs, whatever the period is.
 
 ---
 

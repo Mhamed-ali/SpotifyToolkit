@@ -5,7 +5,6 @@
  */
 const DATABASE = 'toolkit_songs';
 const STORE = 'playlists';
-const GENRES = 'genres';
 const PLAYABILITY = 'playability';
 // Spotify does not say when a song stops playing or gets more popular, so loaded songs are not kept for long
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -65,15 +64,15 @@ export const forgetSongs = (playlistIds) => withStore('readwrite', store => {
     playlistIds.forEach(id => store.delete(id));
 });
 
-/** A Map of artist id to genres. */
-export const readGenres = async () => (await read(GENRES))?.genres ?? new Map();
+/** What is remembered about artists: a Map of artist id to the value. `kind` is 'genres' or 'countries'. */
+export const readArtists = async (kind) => (await read(kind))?.values ?? new Map();
 
-/** Adds to the genres that are remembered. They are all forgotten together, when the oldest are too old. */
-export const writeGenres = (added) => withStore('readwrite', store => {
-    const request = store.get(GENRES);
+/** Adds to what is remembered. A kind is forgotten as a whole, when the oldest of it is too old. */
+export const writeArtists = (kind, added) => withStore('readwrite', store => {
+    const request = store.get(kind);
     request.onsuccess = () => {
         const saved = unlessOld(request.result);
-        store.put({ genres: new Map([...(saved?.genres ?? []), ...added]), savedAt: saved?.savedAt ?? Date.now() }, GENRES);
+        store.put({ values: new Map([...(saved?.values ?? []), ...added]), savedAt: saved?.savedAt ?? Date.now() }, kind);
     };
 });
 

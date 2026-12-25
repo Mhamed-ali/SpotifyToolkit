@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect } from '@playwright/test';
 
+/** What the browser remembers when the user has chosen a theme. */
+export const inSkin = (id) => ({ storage: { toolkit_skin: JSON.stringify(id) } });
+
 const CORS = {
     'access-control-allow-origin': '*',
     'access-control-allow-headers': '*',
@@ -35,6 +38,10 @@ class App {
             if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: CORS });
             spotify.lastToken = request.headers().authorization;
             const [status, json] = await spotify.answer(request.method(), new URL(request.url()), request.postDataJSON());
+            return route.fulfill({ status, json, headers: CORS });
+        });
+        await page.route('https://query.wikidata.org/**', async route => {
+            const [status, json] = await spotify.answerWikidata(new URLSearchParams(route.request().postData()).get('query'));
             return route.fulfill({ status, json, headers: CORS });
         });
         await page.addInitScript(entries => {
@@ -108,6 +115,29 @@ class App {
     async openSettings() {
         await this.openMenu();
         await this.page.getByRole('button', { name: /Settings$/ }).click();
+    }
+
+    async openThemes() {
+        await this.openSettings();
+        await this.button('Theme', { exact: true }).click();
+    }
+
+    /** Opens a view of the chart in Insights, such as 'Decade'. */
+    async explore(view) {
+        await this.page.getByRole('group', { name: 'Show by' }).getByRole('button', { name: view }).click();
+    }
+
+    /** Checks every view of the chart in Insights, also with a part of it chosen. */
+    async expectGoodCharts() {
+        await this.go('Insights');
+        const chart = this.page.getByRole('region', { name: 'Explore your songs' });
+        for (const view of ['Decade', 'Country', 'Popularity', 'Over time', 'Calendar']) {
+            await this.explore(view);
+            await this.expectGoodLayout(view);
+        }
+        await chart.getByRole('button', { name: / added on / }).last().click();
+        await expect(chart.getByRole('button', { name: 'Save as playlist' })).toBeVisible();
+        await this.expectGoodLayout('a chosen day');
     }
 
     row(title) {

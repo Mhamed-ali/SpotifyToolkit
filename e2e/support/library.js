@@ -26,6 +26,7 @@ export const library = (extra = {}) => new FakeSpotify({
         'Top hits': { owner: SOMEONE_ELSE, songs: [YELLOW, LEVITATING] }
     },
     genres: { artistcoldplay: ['alternative rock'], artistadele: ['pop'], artistdualipa: ['dance pop'] },
+    countries: { artistcoldplay: 'GB', artistadele: 'GB', artistamrdiab: 'EG', artistnancyajram: 'LB' },
     top: [HELLO, YELLOW],
     recent: [LEVITATING],
     ...extra

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLAYLIST_IDS } from '../src/models/Playlist.js';
 import { NO_CORRECTIONS } from '../src/services/arabicCorrections.js';
 import {
-    createRule, describeRule, findNewSongs, loadRules, markUpdated, saveRules
+    canBeRule, createRule, describeRule, findNewSongs, loadRules, markUpdated, saveRules
 } from '../src/services/smartPlaylists.js';
 import { NO_FILTERS } from '../src/services/trackViews.js';
 import { loaded, memoryStorage, song } from './helpers.js';
@@ -76,4 +76,14 @@ test('Smart playlists: a rule reads as a sentence', () => {
     assert.equal(describeRule(rule({ workflow: 'unsorted' })), 'Liked songs in no playlist');
     assert.equal(describeRule(rule({ workflow: 'insights', filters: { ...NO_FILTERS, added: '2024' } }), 'Pop & Dance'),
         'Songs, genre Pop & Dance, added in 2024, from All songs');
+});
+
+test('Smart playlists: not from a view that finds no new songs', () => {
+    assert.equal(canBeRule('insights', { ...NO_FILTERS, popularity: 80 }), true);
+    assert.equal(canBeRule('insights', { ...NO_FILTERS, country: 'EG' }), false);
+    assert.equal(canBeRule('insights', { ...NO_FILTERS, day: '2026-12-24' }), false);
+    assert.equal(canBeRule('duplicates', NO_FILTERS), false);
+    const text = describeRule(rule({ workflow: 'insights', filters: { ...NO_FILTERS, popularity: 80, added: '2024-05' } }));
+    assert.match(text, /popularity 80 to 100/);
+    assert.match(text, /added in .*2024/);
 });

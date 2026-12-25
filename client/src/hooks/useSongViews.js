@@ -16,7 +16,7 @@ const countArabic = (tracks) => tracks.filter(item => item._isArabic).length;
  */
 export const useSongViews = ({
     workflow, playlists, songs, scopePlaylists, scopeTracks, ownTracks, filters, sortBy,
-    options, genreMap, corrections, canEdit, isMine
+    options, genreMap, countryMap, corrections, canEdit, isMine
 }) => {
     const isWholeLibrary = scopePlaylists === playlists;
     const isArabicView = workflow === 'arabic';
@@ -61,8 +61,8 @@ export const useSongViews = ({
         [workflow, duplicates, detection, uniqueTracks]
     );
     const shownTracks = useMemo(
-        () => filterTracks(baseTracks, { filters, genreTracks: activeGenre?.tracks ?? null, isArabicView, sortBy }),
-        [baseTracks, filters, activeGenre, isArabicView, sortBy]
+        () => filterTracks(baseTracks, { filters, genreTracks: activeGenre?.tracks ?? null, countryMap, isArabicView, sortBy }),
+        [baseTracks, filters, activeGenre, countryMap, isArabicView, sortBy]
     );
     const arabicCounts = useMemo(() => {
         if (!isArabicView) return null;

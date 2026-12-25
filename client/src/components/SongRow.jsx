@@ -1,8 +1,9 @@
 import { memo } from 'react';
-import { ExternalLink, Music2, Play, Square } from 'lucide-react';
+import { ExternalLink, Play, Square } from 'lucide-react';
 import { formatDuration } from '../utils/formatters';
 import { isTrackUnplayableOrLocal } from '../services/analysis.utils';
 import Button from './Button';
+import PlayableCover from './PlayableCover';
 import RankChange from './RankChange';
 
 function Tag({ kind = '', title, children }) {
@@ -56,21 +57,20 @@ function Tags({ item, rank, reason, duplicate, replacement, isLocked, isSolved, 
  * can show thousands of rows.
  */
 const SongRow = memo(function SongRow({
-    item, isTicked, rank, reason, duplicate, replacement, isLocked, isSolved, searchState, playingId, isBusy, onToggle, onPreview, onReplace
+    item, isTicked, rank, reason, duplicate, replacement, isLocked, isSolved, searchState, playingId, isBusy, hasLargeCover,
+    onToggle, onPreview, onReplace
 }) {
     const { track } = item;
     const images = track.album?.images || [];
     const cover = images[images.length - 1]?.url;
+    // The smallest picture is enough, except for a large cover on a sharp screen
+    const sharpCover = hasLargeCover ? images[images.length - 2]?.url : undefined;
     const artists = track.artists?.map(a => a.name).join(', ') || 'Unknown artist';
     const playlists = item.sourcePlaylists || [item.sourcePlaylist?.name].filter(Boolean);
-    const isPlaying = track.id !== null && playingId === track.id;
     const isPlayingReplacement = Boolean(replacement) && playingId === replacement.track.id;
 
-    const preview = (event, song, isOn) => {
-        event.stopPropagation();
-        onPreview(isOn ? null : { id: song.id, name: song.name });
-    };
-    const PreviewIcon = isPlaying ? Square : Play;
+    const previewReplacement = () =>
+        onPreview(isPlayingReplacement ? null : { id: replacement.track.id, name: replacement.track.name });
 
     return (
         <li className={`song ${isTicked ? 'ticked' : ''}`} onClick={() => onToggle(item, !isTicked)}>
@@ -81,19 +81,7 @@ const SongRow = memo(function SongRow({
                 onChange={() => {}}
                 aria-label={`Select ${track.name}`}
             />
-            <span className="cover">
-                {cover ? <img src={cover} alt="" loading="lazy" /> : <Music2 size={18} aria-hidden="true" />}
-                {track.id && (
-                    <button
-                        type="button"
-                        onClick={e => preview(e, track, isPlaying)}
-                        aria-label={`${isPlaying ? 'Stop' : 'Play'} ${track.name}`}
-                        className={isPlaying ? 'playing' : ''}
-                    >
-                        <PreviewIcon size={16} fill="currentColor" aria-hidden="true" />
-                    </button>
-                )}
-            </span>
+            <PlayableCover track={track} image={cover} sharpImage={sharpCover} playingId={playingId} onPreview={onPreview} />
             <span className="song-main">
                 <span className="song-title" dir="auto" data-testid="title">{track.name}</span>
                 <span className="song-sub" dir="auto">
@@ -116,7 +104,7 @@ const SongRow = memo(function SongRow({
             )}
             {replacement && (
                 <span className="song-actions" onClick={e => e.stopPropagation()}>
-                    <Button icon={isPlayingReplacement ? Square : Play} onClick={e => preview(e, replacement.track, isPlayingReplacement)}>
+                    <Button icon={isPlayingReplacement ? Square : Play} onClick={previewReplacement}>
                         {isPlayingReplacement ? 'Stop' : 'Hear new'}
                     </Button>
                     <Button kind="primary" disabled={isBusy} onClick={() => onReplace(item)}>{isLocked ? 'Add to Liked Songs' : 'Replace'}</Button>

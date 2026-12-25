@@ -1,26 +1,35 @@
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { SKINS, findSkin } from '../config/skins';
 import { useSavedState } from './useSavedState';
 
 const THEMES = ['device', 'light', 'dark'];
 
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-const BAR_COLORS = { light: '#f3f7f4', dark: '#0d1311' };
+const darkDevice = window.matchMedia('(prefers-color-scheme: dark)');
 
-/** The look of the app: 'light', 'dark', or 'device' to follow the device. index.html applies it before the first paint. */
+const subscribe = (onChange) => {
+    darkDevice.addEventListener('change', onChange);
+    return () => darkDevice.removeEventListener('change', onChange);
+};
+
+/**
+ * The look of the app. `theme` is 'light', 'dark', or 'device' to follow the device, and `skin` is one
+ * of config/skins.js. `look` is what `theme` comes down to now: 'light' or 'dark'. index.html applies
+ * both before the first paint.
+ */
 export const useTheme = () => {
     const [theme, setTheme] = useSavedState('toolkit_theme', saved => (THEMES.includes(saved) ? saved : 'device'));
+    const [skin, setSkin] = useSavedState('toolkit_skin', saved => (findSkin(saved) ?? SKINS[0]).id);
+    const isDeviceDark = useSyncExternalStore(subscribe, () => darkDevice.matches);
+    const look = theme === 'device' ? (isDeviceDark ? 'dark' : 'light') : theme;
 
     useEffect(() => {
-        const media = window.matchMedia(DARK_QUERY);
-        const apply = () => {
-            const look = theme === 'device' ? (media.matches ? 'dark' : 'light') : theme;
-            document.documentElement.dataset.theme = look;
-            document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLORS[look]);
-        };
-        apply();
-        media.addEventListener('change', apply);
-        return () => media.removeEventListener('change', apply);
-    }, [theme]);
+        const root = document.documentElement;
+        root.dataset.theme = look;
+        root.dataset.skin = skin;
+        // On phones, the browser's own bar gets the color of the page
+        const pageColor = getComputedStyle(root).getPropertyValue('--bg').trim();
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', pageColor);
+    }, [look, skin]);
 
-    return [theme, setTheme];
+    return { theme, setTheme, skin, setSkin, look };
 };

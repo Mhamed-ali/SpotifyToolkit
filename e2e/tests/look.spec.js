@@ -1,4 +1,5 @@
-import { expect, test } from '../support/app.js';
+import { SKINS } from '../../client/src/config/skins.js';
+import { expect, inSkin, test } from '../support/app.js';
 import { song } from '../support/fakeSpotify.js';
 import { NOSS, YELLOW, library } from '../support/library.js';
 
@@ -23,7 +24,7 @@ test('The look follows the device until the user chooses one', async ({ app, pag
     await page.emulateMedia({ colorScheme: 'light' });
     await expect.poll(() => look(page)).toBe('light');
 
-    await app.openSettings();
+    await app.openThemes();
     await app.button('Dark', { exact: true }).click();
     expect(await look(page)).toBe('dark');
     // The right look is there before any of the app has loaded
@@ -34,15 +35,66 @@ test('The look follows the device until the user chooses one', async ({ app, pag
     await page.reload();
     await app.settled();
     expect(await look(page)).toBe('dark');
-    await app.openSettings();
+    await app.openThemes();
     await app.button('Same as this device').click();
     expect(await look(page)).toBe('light');
 });
 
-for (const colorScheme of ['light', 'dark']) {
-    test(`Every tool fits and is readable in ${colorScheme}`, async ({ app, page }) => {
+test('A theme is applied at once, and is there before the app on the next visit', async ({ app, page }) => {
+    const skin = () => page.evaluate(() => document.documentElement.dataset.skin);
+    const barColor = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await app.start(library());
+    expect(await skin()).toBe('classic');
+    await app.openThemes();
+    await expect(app.dialog.getByRole('radio')).toHaveCount(SKINS.length);
+    await expect(app.dialog.getByRole('radio', { name: 'Classic' })).toBeChecked();
+    await app.dialog.getByText('Film poster').click();
+    expect(await skin()).toBe('poster');
+    await expect.poll(barColor).toBe('#ffc93c');
+    // With the keyboard: the arrow keys go through the themes
+    await page.keyboard.press('ArrowRight');
+    expect(await skin()).toBe('mixtape');
+    await app.button('Dark', { exact: true }).click();
+    await expect.poll(barColor).toBe('#111730');
+    await app.button('Done').click();
+    await expect(app.dialog).toHaveCount(0);
+
+    await page.route('**/assets/*.js', route => route.abort());
+    await page.reload();
+    expect([await skin(), await look(page)]).toEqual(['mixtape', 'dark']);
+    await page.unroute('**/assets/*.js');
+    await page.reload();
+    await app.settled();
+    expect([await skin(), await look(page)]).toEqual(['mixtape', 'dark']);
+});
+
+test('A light or dark look from before there were themes stays, and an unknown theme is ignored', async ({ app, page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await app.start(library(), { storage: { toolkit_theme: '"light"', toolkit_skin: '"gone"' } });
+    expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toEqual({ theme: 'light', skin: 'classic' });
+});
+
+test('Large covers are sharp on a sharp screen, and small ones stay small', async ({ app, page }) => {
+    const images = [640, 300, 64].map(width => ({ url: `https://i.scdn.co/image/${width}`, width, height: width }));
+    await page.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+    const withCover = song('With Cover', 'Adele', { album: { id: 'c', name: 'C', release_date: '2011', images } });
+    await app.start(library({ liked: [withCover] }));
+    await app.go('All songs');
+    const cover = app.row('With Cover').locator('.cover img');
+    await expect(cover).toHaveAttribute('src', /64$/);
+    await expect(cover).not.toHaveAttribute('srcset');
+    await app.openThemes();
+    await app.dialog.getByText('Gallery').click();
+    await expect(cover).toHaveAttribute('srcset', /64, .*300 2x$/);
+});
+
+const LOOKS = SKINS.flatMap(({ id }) => ['light', 'dark'].map(colorScheme => [id, colorScheme]));
+
+for (const [skin, colorScheme] of LOOKS) {
+    test(`Every tool fits and is readable in ${skin}, ${colorScheme}`, async ({ app, page }) => {
         await page.emulateMedia({ colorScheme });
-        await app.start(awkward());
+        await app.start(awkward(), inSkin(skin));
         for (const tool of TOOLS) {
             await app.go(tool);
             await app.expectGoodLayout(tool);
@@ -51,9 +103,15 @@ for (const colorScheme of ['light', 'dark']) {
         await app.expectGoodLayout('a long title');
     });
 
-    test(`Options, rankings and a shuffled playlist are readable in ${colorScheme}`, async ({ app, page }) => {
+    test(`Every chart in Insights fits and is readable in ${skin}, ${colorScheme}`, async ({ app, page }) => {
         await page.emulateMedia({ colorScheme });
-        await app.start(awkward());
+        await app.start(awkward(), inSkin(skin));
+        await app.expectGoodCharts();
+    });
+
+    test(`Options, rankings and a shuffled playlist are readable in ${skin}, ${colorScheme}`, async ({ app, page }) => {
+        await page.emulateMedia({ colorScheme });
+        await app.start(awkward(), inSkin(skin));
         await app.go('Duplicates');
         await page.getByText('How duplicates are found').click();
         await app.expectGoodLayout('the options for duplicates');
@@ -67,9 +125,10 @@ for (const colorScheme of ['light', 'dark']) {
         await app.expectGoodLayout('a shuffled playlist');
     });
 
-    test(`Dialogs, messages and the login page are readable in ${colorScheme}`, async ({ app, page }) => {
-        await page.emulateMedia({ colorScheme });
-        await app.start(awkward());
+    test(`Dialogs, messages and the login page are readable in ${skin}, ${colorScheme}`, async ({ app, page }) => {
+        // Without movement, so that colors are measured when they have changed
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await app.start(awkward(), inSkin(skin));
         await app.go('All songs');
         await app.button('Excel').click();
         await app.expectGoodLayout('the Excel dialog');
@@ -83,6 +142,8 @@ for (const colorScheme of ['light', 'dark']) {
         await app.withSelection('Remove');
         await app.expectGoodLayout('the remove dialog');
         await app.dialog.getByRole('checkbox', { name: /Liked Songs/ }).check();
+        await app.dialog.getByRole('button', { name: /^Remove \d/ }).hover();
+        await app.expectGoodLayout('the remove button under the pointer');
         await app.dialog.getByRole('button', { name: /^Remove \d/ }).click();
         await expect(app.toast).toBeVisible();
         await app.expectGoodLayout('a message with Undo');
@@ -92,6 +153,9 @@ for (const colorScheme of ['light', 'dark']) {
         await page.keyboard.press('Escape');
         await app.button('Open a playlist link').click();
         await app.expectGoodLayout('the link dialog');
+        await page.keyboard.press('Escape');
+        await app.button('Theme', { exact: true }).click();
+        await app.expectGoodLayout('the themes');
         await page.keyboard.press('Escape');
         await app.button('Log out').click();
         await expect(app.button('Continue with Spotify')).toBeVisible();

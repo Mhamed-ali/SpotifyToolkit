@@ -26,9 +26,11 @@ import LinkDialog from './components/dialogs/LinkDialog';
 import RemoveDialog from './components/dialogs/RemoveDialog';
 import ReplaceDialog from './components/dialogs/ReplaceDialog';
 import SaveDialog from './components/dialogs/SaveDialog';
+import ThemeDialog from './components/dialogs/ThemeDialog';
 import { restoreOptions } from './config/options';
+import { findSkin } from './config/skins';
 import { findWorkflow, takeStart } from './config/workflows';
-import { useArtistGenres } from './hooks/useArtistGenres';
+import { useArtistCountries, useArtistGenres } from './hooks/useArtistLookup';
 import { useCorrections } from './hooks/useCorrections';
 import { useIsPhone } from './hooks/useIsPhone';
 import { explainLinkError, useLibrary } from './hooks/useLibrary';
@@ -47,13 +49,14 @@ import { getMusicProvider } from './providers/ProviderFactory';
 import { calculateTopArtists, comparePlaylistTracks, isTrackUnplayableOrLocal } from './services/analysis.utils';
 import { countCorrections } from './services/arabicCorrections';
 import { planRemoval, planReplacements } from './services/changePlans';
+import { UNKNOWN_COUNTRY, countryName, mainArtistId } from './services/countries';
 import { exportQuickList, exportTracks, restoreExportFields } from './services/ExcelExporter';
 import { ArabicDetector } from './services/filters/ArabicDetector';
 import { findPeriod } from './services/insights';
 import { listChanges } from './services/playlistBackups';
 import { isShuffle } from './services/playlistOrder';
 import { describeScan } from './services/scanStatus';
-import { SMART_WORKFLOWS, createRule, describeRule, findNewSongs, markUpdated } from './services/smartPlaylists';
+import { canBeRule, createRule, describeRule, findNewSongs, markUpdated } from './services/smartPlaylists';
 import { NO_FILTERS } from './services/trackViews';
 import { createClientLogger } from './utils/logger';
 
@@ -77,12 +80,15 @@ const PAGE_TEXT = {
 
 function App() {
     const [toast, showToast] = useToast();
-    const [theme, setTheme] = useTheme();
+    const appearance = useTheme();
     const isPhone = useIsPhone();
     const library = useLibrary({ provider, showToast });
     const { status, profile, load: loadLibrary, restoreLogin, addPlaylist } = library;
     const store = useTrackStore(provider);
-    const { genreMap, progress: genreProgress, failedIds: failedArtistIds, load: loadGenres, retry: retryGenres } = useArtistGenres(provider);
+    const genreLookup = useArtistGenres(provider);
+    const countryLookup = useArtistCountries();
+    const { values: genreMap, load: loadGenres } = genreLookup;
+    const { values: countryMap, load: loadCountries } = countryLookup;
     const { corrections, mark, forgetAll: forgetCorrections } = useCorrections(profile?.id);
     const smart = useSmartPlaylists(profile?.id);
 
@@ -94,6 +100,7 @@ function App() {
     const [compare, setCompare] = useState({ a: '', b: '', operation: 'diff' });
     const [topRange, setTopRange] = useState(TOP_RANGES[0].id);
     const [topChoice, setTopChoice] = useState('songs'); // 'songs' | 'artists' | 'genres'
+    const [explorerView, setExplorerView] = useState('genre'); // a view of Explorer
     const [previewTrack, setPreviewTrack] = useState(null);
     // The open dialog, with the songs it is about: they stay the same if the view changes behind it
     const [dialog, setDialog] = useState(null);
@@ -109,7 +116,8 @@ function App() {
     const { usesScope = false } = findWorkflow(workflow);
     const closeDialog = useCallback(() => setDialog(null), []);
     const closeMenu = useCallback(() => setIsMenuOpen(false), []);
-    const changeFilters = useCallback((changes) => setFilters(prev => ({ ...prev, ...changes })), []);
+    // A day belongs to the period it was chosen in
+    const changeFilters = useCallback((changes) => setFilters(prev => ({ ...prev, ...(changes.added && { day: null }), ...changes })), []);
     const changeOptions = useCallback((changes) => setOptions(prev => ({ ...prev, ...changes })), [setOptions]);
 
     // =========================================================================
@@ -201,6 +209,12 @@ function App() {
         isActive: status === 'ready' && (workflow === 'top50' || workflow === 'insights'),
         range: workflow === 'insights' ? findPeriod(filters.added).topRange : topRange
     });
+    const lastPlayed = useTopTracks({
+        provider,
+        userId: profile?.id,
+        isActive: status === 'ready' && workflow === 'insights',
+        range: 'recent'
+    });
     // There is no ranking of the songs played last
     const topView = workflow === 'top50' && topRange !== 'recent' ? topChoice : null;
     const songRanks = useMemo(() => (topView === null ? null : new Map(
@@ -240,6 +254,7 @@ function App() {
         sortBy,
         options,
         genreMap,
+        countryMap,
         corrections,
         canEdit,
         isMine: countsAsMine
@@ -249,6 +264,15 @@ function App() {
     const songsByArtist = useMemo(() => (topView === 'artists'
         ? new Map(calculateTopArtists(everySong, true).map(({ name, count }) => [name, count]))
         : null), [topView, everySong]);
+
+    // Wikidata is only asked when the user wants to see countries
+    const wantsCountries = workflow === 'insights' && explorerView === 'country' && status === 'ready' && !isLoadingSongs;
+    useEffect(() => {
+        if (wantsCountries) loadCountries(uniqueTracks.map(mainArtistId));
+    }, [wantsCountries, uniqueTracks, loadCountries]);
+    const isMissingCountries = useMemo(() => wantsCountries && uniqueTracks.map(mainArtistId)
+        .some(id => id && !countryMap.has(id) && !countryLookup.failedIds.has(id)), [wantsCountries, uniqueTracks, countryMap, countryLookup.failedIds]);
+
     const hasPopularity = useMemo(() => baseTracks.some(item => Number.isFinite(item.track.popularity)), [baseTracks]);
 
     const replacementSearch = useReplacementSearch({
@@ -279,12 +303,13 @@ function App() {
 
     // On phones the songs are far below the charts, so a tap on a chart also goes to them
     const toolbarRef = useRef(null);
+    const showSongs = () => toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
     const filterFromChart = (changes) => {
         changeFilters(changes);
         const isFilterSet = Object.entries(changes).some(([key, value]) => !['includeCollabs', 'added'].includes(key) && value !== null && value !== false);
         // Songs to fix are hard to find below the charts, also on a computer. The charts may change size first
         if (changes.onlyUnavailable) requestAnimationFrame(() => toolbarRef.current?.scrollIntoView());
-        else if (isFilterSet && isPhone) toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
+        else if (isFilterSet && isPhone) showSongs();
     };
 
     // =========================================================================
@@ -367,8 +392,14 @@ function App() {
     // An extra copy is removed, not moved
     const canMove = canRemove && workflow !== 'duplicates';
 
-    const openSaveDialog = (items, { isMove = false, isWholeList = false } = {}) => {
-        const rule = isWholeList && SMART_WORKFLOWS.includes(workflow)
+    const nameNewPlaylist = () => {
+        if (activeGenre) return activeGenre.playlistTitle;
+        if (filters.country !== null && filters.country !== UNKNOWN_COUNTRY) return `Music from ${countryName(filters.country)}`;
+        if (workflow === 'top50') return TOP_RANGES.find(r => r.id === topRange).playlistName;
+        return findWorkflow(workflow).newPlaylistName;
+    };
+    const openSaveDialog = (items, { isMove = false, isWholeList = false, defaultName = nameNewPlaylist() } = {}) => {
+        const rule = isWholeList && canBeRule(workflow, filters)
             ? { workflow, filters, scope: usesScope && !isWholeLibrary ? [...scopeIds] : null, scopeName }
             : null;
         setDialog({
@@ -377,8 +408,7 @@ function App() {
             isMove,
             rule,
             sources: canMove ? planRemoval(items, { canEdit }).filter(group => group.isEditable) : NOTHING,
-            defaultName: activeGenre?.playlistTitle ??
-                (workflow === 'top50' ? TOP_RANGES.find(r => r.id === topRange).playlistName : findWorkflow(workflow).newPlaylistName)
+            defaultName
         });
     };
 
@@ -502,7 +532,7 @@ function App() {
         playlists: wantedPlaylists,
         songs: store.songs,
         progress: store.progress,
-        genreProgress
+        genreProgress: genreLookup.progress
     });
     const isCompareLoading = [playlistA, playlistB].some(p => p && !store.songs[p.id]);
     const isViewLoading = status === 'loading' || {
@@ -511,7 +541,8 @@ function App() {
     }[workflow] || (workflow !== 'compare' && workflow !== 'top50' && scan !== null);
     const problems = wantedPlaylists.filter(p => store.problems[p.id]).map(p => ({ id: p.id, ...store.problems[p.id] }));
 
-    const hasFilter = JSON.stringify(filters) !== JSON.stringify({ ...NO_FILTERS, arabicView: filters.arabicView }) && baseTracks.length > 0;
+    const isFiltered = (allowed) => JSON.stringify({ ...filters, ...allowed }) !== JSON.stringify({ ...NO_FILTERS, ...allowed });
+    const hasFilter = isFiltered({ arabicView: filters.arabicView }) && baseTracks.length > 0;
     const emptyText = hasFilter ? 'No songs match these filters.' : {
         arabic: filters.arabicView === 'arabic' ? `No Arabic songs in ${scopeName}.` : 'Every song here is Arabic.',
         duplicates: `No duplicates in ${scopeName}. Playlists you can't edit are not checked.`,
@@ -585,10 +616,9 @@ function App() {
                 }}
                 account={{
                     profile,
-                    theme,
-                    onChangeTheme: setTheme,
                     onOpenLink: () => setDialog({ type: 'link' }),
                     onOpenBackups: () => setDialog({ type: 'backups' }),
+                    onOpenTheme: () => setDialog({ type: 'theme' }),
                     onLogOut: library.logOut
                 }}
             />
@@ -712,11 +742,36 @@ function App() {
                         allTracks={uniqueTracks}
                         genres={{
                             buckets: genreBuckets,
-                            failedIds: failedArtistIds,
+                            failedIds: genreLookup.failedIds,
                             isLoading: isViewLoading,
-                            onRetry: retryGenres
+                            onRetry: genreLookup.retry
+                        }}
+                        countries={{
+                            map: countryMap,
+                            progress: countryLookup.progress,
+                            failedIds: countryLookup.failedIds,
+                            isLoading: isLoadingSongs || isMissingCountries || countryLookup.progress !== null,
+                            onRetry: countryLookup.retry
+                        }}
+                        explorer={{
+                            view: explorerView,
+                            onChangeView: setExplorerView,
+                            // The period and the guests are choices of the whole page
+                            results: isFiltered({ added: 'any', includeCollabs: false }) ? {
+                                count: shownTracks.length,
+                                onShow: showSongs,
+                                onSave: () => openSaveDialog(shownTracks, { isWholeList: true }),
+                                onClear: () => setFilters(prev => ({ ...NO_FILTERS, added: prev.added, includeCollabs: prev.includeCollabs }))
+                            } : null
                         }}
                         top={top}
+                        last={lastPlayed}
+                        player={{ playingId: previewTrack?.id, onPreview: setPreviewTrack }}
+                        onOpenMonth={(added) => {
+                            setFilters({ ...NO_FILTERS, added });
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        onSaveMonth={({ name, tracks }) => openSaveDialog(tracks, { defaultName: name })}
                         onOpenTop={(range) => {
                             setTopRange(range);
                             setTopChoice('songs');
@@ -781,6 +836,7 @@ function App() {
                             replacementSearch={replacementSearch}
                             playingId={previewTrack?.id}
                             isBusy={isBusy}
+                            hasLargeCovers={findSkin(appearance.skin).hasLargeCovers}
                             onToggle={toggleTrack}
                             onPreview={setPreviewTrack}
                             onReplace={replaceOne}
@@ -860,6 +916,7 @@ function App() {
                 />
             )}
             {dialog?.type === 'link' && <LinkDialog onOpen={openLink} onClose={closeDialog} />}
+            {dialog?.type === 'theme' && <ThemeDialog appearance={appearance} onClose={closeDialog} />}
             {dialog?.type === 'correct' && (
                 <CorrectDialog
                     items={dialog.items}

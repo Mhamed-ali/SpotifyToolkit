@@ -1,0 +1,532 @@
+/* Hand-painted Egyptian film posters: Rakkas lettering, flat blocks of strong color, sun rays */
+[data-skin='poster'] {
+    --font-title: 'Rakkas', 'Almarai', serif;
+    --font-text: 'Almarai', system-ui, sans-serif;
+    --radius: 0px;
+    --radius-small: 0px;
+    --shadow: 0 14px 34px rgb(20 0 20 / 0.45);
+    --bg: #230a2c;
+    --side: #a8113a;
+    --surface: #37153f;
+    --hover: #45204d;
+    --raised: #ffc93c;
+    --line: #56305f;
+    --line-strong: #8d6396;
+    --text: #fff2f4;
+    --muted: #dcbcd6;
+    --accent: #ffc93c;
+    --accent-hover: #ffd96f;
+    --on-accent: #2b0a1e;
+    --accent-soft: #5b2350;
+    --danger: #ffa0ab;
+    --danger-soft: #6a1836;
+    --danger-fill: #cf1f45;
+    --warn: #ffc93c;
+    --invert: #fff2f4;
+    --on-invert: #230a2c;
+    --ray: #2d1038;
+    --b1: #cf1f45;
+    --b2: #00737a;
+    --b3: #5a3bb0;
+    --keep: #00474c;
+    --on-keep: #a5eef0;
+    --col: #ff6f7d;
+}
+
+[data-skin='poster'][data-theme='light'] {
+    --bg: #ffc93c;
+    --side: #a8113a;
+    --surface: #ffffff;
+    --hover: #fff0c4;
+    --raised: #a8113a;
+    --line: #ecdcb0;
+    --line-strong: #7d5a34;
+    --text: #2b0a1e;
+    --muted: #5f3a45;
+    --accent: #a8113a;
+    --accent-hover: #870b2c;
+    --on-accent: #ffffff;
+    --accent-soft: #ffe0e4;
+    --danger: #a8113a;
+    --danger-soft: #ffe0e4;
+    --danger-fill: #a8113a;
+    --warn: #7a3d00;
+    --invert: #2b0a1e;
+    --on-invert: #fff6e0;
+    --ray: #ffd560;
+    --b1: #a8113a;
+    --b2: #00636a;
+    --b3: #2f2a78;
+    --keep: #cdebea;
+    --on-keep: #004e54;
+    --col: #00636a;
+    --shadow: 0 14px 34px rgb(90 40 0 / 0.35);
+}
+
+[data-skin='poster'] {
+    body {
+        font-size: 15px;
+        font-weight: 400;
+        line-height: 1.5;
+    }
+
+    .page {
+        position: relative;
+        isolation: isolate;
+        padding-top: 30px;
+    }
+
+    .page::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        height: 420px;
+        background: repeating-conic-gradient(from 90deg at 74% 0, var(--ray) 0 7deg, transparent 7deg 14deg);
+        -webkit-mask: linear-gradient(#000 30%, transparent);
+        mask: linear-gradient(#000 30%, transparent);
+    }
+
+    h1 {
+        font-size: 68px;
+        font-weight: 400;
+        line-height: 0.95;
+        letter-spacing: 0;
+        color: var(--accent);
+    }
+
+    h2 {
+        font-size: 27px;
+        font-weight: 400;
+        line-height: 1.1;
+    }
+
+    h3 {
+        font-size: 21px;
+        font-weight: 400;
+    }
+
+    strong {
+        font-weight: 700;
+    }
+
+    .count {
+        font: 400 34px/1 var(--font-title);
+        color: var(--text);
+    }
+
+    .page-text {
+        color: var(--text);
+    }
+
+    .sidebar {
+        --text: #fff;
+        --muted: #ffd3dc;
+        --accent: #ffc93c;
+        --accent-hover: #ffd96f;
+        --on-accent: #2b0a1e;
+        --accent-soft: #7d0726;
+        --hover: #930c31;
+        --line: #cc4a6b;
+        --line-strong: #e58aa0;
+        --surface: #930c31;
+        --warn: #ffc93c;
+        border: 0;
+        color: var(--text);
+    }
+
+    .logo {
+        font: 400 29px/1 var(--font-title);
+        letter-spacing: 0;
+    }
+
+    .tools [aria-current],
+    .playlist-rows [aria-pressed='true'] {
+        background: #ffc93c;
+        color: #2b0a1e;
+    }
+
+    .tools [aria-current] :is(svg, span),
+    .playlist-rows [aria-pressed='true'] :is(svg, span) {
+        color: #2b0a1e;
+    }
+
+    .playlists-head h2 {
+        font-size: 21px;
+    }
+
+    .button {
+        border-width: 2px;
+        border-color: var(--text);
+        background: transparent;
+        font-weight: 700;
+    }
+
+    .button.primary {
+        border-color: transparent;
+        background: var(--accent);
+    }
+
+    .button.danger {
+        border-color: transparent;
+        background: var(--danger-fill);
+    }
+
+    .button.quiet {
+        border-color: transparent;
+    }
+
+    .sidebar .button {
+        border-color: transparent;
+    }
+
+    .segments {
+        background: transparent;
+        padding: 0;
+        border: 2px solid var(--text);
+    }
+
+    .segments button {
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .segments [aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--on-accent);
+        box-shadow: none;
+    }
+
+    .panel,
+    .options {
+        border: 0;
+        background: var(--surface);
+    }
+
+    input:is([type='search'], [type='text']),
+    select {
+        border: 0;
+        background-color: var(--surface);
+    }
+
+    /* On a panel of the same color */
+    :is(.panel, .options, .dialog) :is(input:is([type='search'], [type='text']), select) {
+        border: 2px solid var(--line-strong);
+    }
+
+    .overview-text {
+        font: 400 32px/1 var(--font-title);
+        color: var(--text);
+    }
+
+    .overview-text strong {
+        font-size: 56px;
+        font-weight: 400;
+    }
+
+    .share-bar {
+        height: 34px;
+        border-radius: 0;
+        --line: var(--col);
+    }
+
+    .share {
+        font-weight: 700;
+    }
+
+    .share .note {
+        color: var(--text);
+        font-size: inherit;
+    }
+
+    .dot {
+        border-radius: 0;
+    }
+
+    .panel:has(> .tasks) {
+        padding: 0;
+        background: none;
+        gap: 8px;
+    }
+
+    .panel:has(> .tasks) .panel-head {
+        min-height: 0;
+    }
+
+    .tasks {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .tasks li,
+    .tasks li:first-child,
+    .tasks li:last-child {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 18px 20px 20px;
+        border: 0;
+        background: var(--b1);
+        color: #fff;
+        --muted: #ffe9ec;
+    }
+
+    .tasks li:nth-child(2) {
+        background: var(--b2);
+        --muted: #dff5f5;
+    }
+
+    .tasks li:nth-child(3) {
+        background: var(--b3);
+        --muted: #e9e6ff;
+    }
+
+    .task-count {
+        font: 400 84px/0.86 var(--font-title);
+        letter-spacing: 0;
+    }
+
+    .tasks strong {
+        font-size: 18px;
+        line-height: 1.2;
+    }
+
+    .tasks .note {
+        font-size: 14px;
+        margin-top: 2px;
+    }
+
+    .tasks .button {
+        margin-top: 8px;
+        border-color: #ffc93c;
+        background: #ffc93c;
+        color: #2b0a1e;
+        padding-inline: 20px;
+    }
+
+    .tasks .button:hover:enabled {
+        background: #ffd96f;
+    }
+
+    .column {
+        border-radius: 0;
+        background: var(--col);
+        max-width: none;
+    }
+
+    .column-count {
+        font: 400 17px/1 var(--font-title);
+    }
+
+    .columns .note {
+        font-size: 13px;
+    }
+
+    .bar {
+        height: 9px;
+        border-radius: 0;
+    }
+
+    .bars button {
+        padding-block: 4px 7px;
+    }
+
+    .facts {
+        --fact-size: 38px;
+        gap: 20px 24px;
+    }
+
+    .facts.big {
+        --fact-size: 48px;
+    }
+
+    .facts dt {
+        color: var(--text);
+        font-weight: 700;
+    }
+
+    .facts dd:not(.note, .fact-help) {
+        font: 400 var(--fact-size)/1 var(--font-title);
+        letter-spacing: 0;
+        color: var(--accent);
+    }
+
+    .note {
+        font-size: 13px;
+    }
+
+    .page > .note,
+    .period .note,
+    .facts .note,
+    .toolbar .note {
+        color: var(--text);
+    }
+
+    .rank {
+        font: 400 28px/1 var(--font-title);
+        color: var(--accent);
+    }
+
+    .cover {
+        border-radius: 0;
+    }
+
+    .cover.round {
+        border-radius: 50%;
+    }
+
+    .songs {
+        background: var(--surface);
+        border: 0;
+    }
+
+    .song {
+        padding-inline: 14px;
+    }
+
+    .song-title {
+        font-weight: 700;
+        font-size: 16px;
+        line-height: 1.4;
+    }
+
+    .song-sub {
+        font-size: 14px;
+    }
+
+    .tag {
+        border-radius: 0;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .tag.good {
+        background: var(--keep) !important;
+        color: var(--on-keep);
+    }
+
+    .selection-bar,
+    .toast,
+    .player,
+    .selection-bar button,
+    .toast button,
+    .chip,
+    .dialog {
+        border-radius: 0;
+    }
+
+    .backdrop {
+        background: rgb(43 10 30 / 0.62);
+    }
+
+    /* Its picture in the theme dialog */
+    &.scene .scene-page {
+        background: repeating-conic-gradient(from 90deg at 74% 0, var(--ray) 0 7deg, transparent 7deg 14deg);
+    }
+
+    &.scene .scene-side i {
+        background: #e58aa0;
+    }
+
+    &.scene .scene-side i:first-child {
+        background: #ffc93c;
+    }
+
+    &.scene .scene-title {
+        font-size: 1.4em;
+        font-weight: 400;
+        line-height: 1;
+    }
+
+    &.scene .scene-bar {
+        height: 14px;
+        border-radius: 0;
+        --line: var(--col);
+    }
+
+    &.scene .scene-song {
+        border-radius: 0;
+    }
+
+    @media (max-width: 860px) {
+        .facts.big {
+            --fact-size: 32px;
+        }
+
+        h1 {
+            font-size: 46px;
+        }
+
+        .page::before {
+            height: 300px;
+        }
+
+        .songs {
+            margin-inline: -16px;
+        }
+
+        .song {
+            margin: 0;
+            padding: 8px 16px;
+        }
+
+        .phone-tabs {
+            background: #a8113a;
+            border: 0;
+        }
+
+        .phone-tabs button {
+            color: #ffd3dc;
+            font-size: 13px;
+        }
+
+        .phone-tabs [aria-current] {
+            color: #ffc93c;
+        }
+
+        .tasks {
+            grid-template-columns: 1fr;
+            gap: 8px;
+        }
+
+        .tasks li,
+        .tasks li:first-child,
+        .tasks li:last-child {
+            flex-flow: row nowrap;
+            align-items: center;
+            padding: 12px 14px;
+            gap: 12px;
+        }
+
+        .task-count {
+            font-size: 50px;
+            min-width: 58px;
+        }
+
+        .tasks .button {
+            margin: 0;
+            padding-inline: 12px;
+        }
+
+        .tasks strong {
+            font-size: 17px;
+        }
+
+        .tasks .note {
+            font-size: 13.5px;
+        }
+
+        .overview-text {
+            font-size: 26px;
+        }
+
+        .overview-text strong {
+            font-size: 44px;
+        }
+
+        .share-bar {
+            height: 26px;
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # 📋 Requirements Specification — Spotify Toolkit 3.0
 
-**Last Updated:** December 24, 2026  
+**Last Updated:** December 25, 2026  
 **Production Environment:** [https://toolify.ddns.net](https://toolify.ddns.net)
 
 ---
@@ -89,11 +89,13 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 ---
 
 ### FR-7: Workflow 5 — 📊 Insights, Health & Smart Genre Splitter (`insights`)
-- **FR-7.1 (Dashboard):** For the chosen period, Insights shall show the number of songs, playing time, artists, Average Popularity (or that Spotify did not share it), Arabic share, explicit share, the middle release year and the busiest month. It shall chart the songs added over time and the playlists they went to, and show the top five of what the user played most.
+- **FR-7.1 (Dashboard):** For the chosen period, Insights shall show four numbers at the top: songs, playing time, artists and the top genre. Below the charts it shall show Average Popularity (or that Spotify did not share it), Arabic share, average length, the middle release year, the busiest month and the explicit share. It shall chart the artists and the playlists the songs went to, show the ten songs and artists the user played most as pictures, and the last songs they played with the time.
 - **FR-7.1a (Period):** Users shall choose all time, the last year, 6, 3 or 1 months. The period counts the day the user added a song: what other people added to their own or shared playlists has no part in it, unless only such playlists are chosen. A playing time of a day or more shall also be given in days, months and years. What was played most comes from the nearest list Spotify has (12 months, 6 months or 4 weeks), and shall be labelled with it.
 - **FR-7.1b (Explanations):** Every number shall say briefly what it is and what it means for the user, on hover, with the keyboard, and by tap on a phone.
 - **FR-7.2 (🎸 Genre Splitter):** Sort the songs in scope into `🌙 Arabic & MENA`, `🎤 Hip-Hop & R&B`, `✨ Pop & Dance`, `🎸 Rock & Indie`, `🎹 Electronic & House`, `☕ Chill, Acoustic & Other` and `❔ Unknown Genre`, using their artists' Spotify genres. A song whose artists have none shall get the genre of most of the main artist's other songs, if there is one. The app shall say how many songs got theirs that way, and why the rest is unknown: Spotify lists no genre, or the request failed, which can be tried again. Clicking a group shall filter the list, so that **Save to playlist** saves that group.
-- **FR-7.3 (🎤 Top Artists & 📅 Release Decades Charts):** Interactive horizontal bar charts that filter the track list by artist or release decade on click.
+- **FR-7.3 (📊 One Chart to Explore):** One chart shall show the songs of the period by genre, release decade, country, popularity, over time, or in a calendar with every day. Choosing a part shall filter the list, and offer to save those songs as a playlist. Choosing a year or month shall make it the period of the whole page, with a way back. A bar chart of the top artists shall filter the list in the same way.
+- **FR-7.3a (🌍 Countries):** The country of a song is the one its main artist comes from, according to Wikidata. The app shall ask Wikidata only when the user opens the countries, send only the Spotify ids of artists, and say so. It shall show how many songs have no known country, and offer to try again when Wikidata did not answer.
+- **FR-7.3b (🗓️ Monthly Recaps):** For every month in which the user added songs, Insights shall show the number of songs, the playing time and the main artists. A month can be opened, and saved as a playlist.
 - **FR-7.4 (🔄 3-Stage Unavailable / Locked Track Replacement Engine):**
   - **Detection (`isTrackUnplayableOrLocal`):** Flags tracks where `is_local === true`, `is_playable === false`, or `!id && !uri`. An empty `available_markets` list is not proof, because Spotify may play another copy of the song, so the client shall ask Spotify (`GET /v1/tracks?market=from_token`) before it calls such a song unavailable. When Spotify does not answer, the client shall use the answer of the last visit, or else say how many songs could not be checked and offer to check again. Insights shall show the unavailable songs of every period.
   - **Stage 1 (Automatic Local Library Cross-Match — `0` API calls):** Automatically cross-matches every dead/locked track against all playable tracks cached across the user's playlists and `Liked Songs`.
@@ -120,10 +122,11 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 ### FR-9: Home, Unsorted, Smart Playlists, Move & Undo
 - **FR-9.1 (Home):** The first screen shall show how many songs the library has and how many are Arabic, and count extra copies, songs that no longer play, and liked songs in no playlist, each with a button that opens the right tool. It shall chart the songs added each year, and list the last changes with **Undo**.
 - **FR-9.2 (Unsorted):** Shall list the liked songs that are in none of the playlists the user can edit.
-- **FR-9.3 (Smart Playlists):** Users shall be able to save a view (All songs, Arabic songs, Unsorted or Insights, with its filters and playlists) as a playlist that stays up to date. The app shall show how many new songs fit, and add them with one tap. A song that the user took out shall not come back.
+- **FR-9.3 (Smart Playlists):** Users shall be able to save a view (All songs, Arabic songs, Unsorted or Insights, with its filters and playlists, except a country or a single day) as a playlist that stays up to date. The app shall show how many new songs fit, and add them with one tap. A song that the user took out shall not come back.
 - **FR-9.4 (Move):** Users shall be able to move the ticked songs to a new or existing playlist, and choose where they are taken out. Nothing shall be taken out before Spotify confirms that the songs arrived.
 - **FR-9.5 (Undo):** After every change the message shall offer **Undo**, which puts all playlists of that change back, takes out only what the change added, and keeps songs added since.
 - **FR-9.6 (Look):** The app shall follow the device's light or dark look until the user chooses one.
+- **FR-9.7 (Themes):** Users shall be able to choose between five themes under Settings, each light and dark. A choice shall be applied at once, remembered by the browser, and be there before the first paint. Classic is the theme until the user chooses another.
 
 ---
 
@@ -136,5 +139,5 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **NFR-4 (Security & Log Redaction):** Neither the Express backend nor the client logger shall ever log raw OAuth tokens (`Bearer ...`, `access_token=...`, `refresh_token=...`); all sensitive tokens are automatically redacted as `[REDACTED]`.
 - **NFR-5 (Production VM Stability):** The Oracle Cloud Ubuntu VM (`152.67.91.217` / `https://toolify.ddns.net`) shall maintain a persistent `2 GB` `/swapfile`, serve static frontend assets directly via Nginx (`Option A`), and run the Express OAuth server under PM2 (`spotify-toolkit` on `127.0.0.1:8888`).
 - **NFR-6 (Phones):** Every screen shall fit a width of `330` px without sideways scrolling, buttons shall be at least `40` px high, fields shall not make iPhones zoom in, and the actions for ticked songs shall stay in reach while scrolling.
-- **NFR-7 (Readable for everyone):** Text shall have enough contrast in light and dark, every control shall have a name for screen readers and work with the keyboard, and movement shall stop when the device asks for less motion.
+- **NFR-7 (Readable for everyone):** Text shall have enough contrast in every theme, light and dark, every control shall have a name for screen readers and work with the keyboard, and movement shall stop when the device asks for less motion.
 - **NFR-8 (Tests):** Every feature shall have automated tests: its logic in `client/tests` or `server/tests`, and what the user does and sees in `e2e/tests`.

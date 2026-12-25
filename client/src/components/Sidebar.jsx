@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Heart, LifeBuoy, Link, ListChecks, LogOut, Monitor, Moon, Music, RefreshCw, Settings, Sun, X } from 'lucide-react';
+import { Heart, LifeBuoy, Link, ListChecks, LogOut, Music, Palette, RefreshCw, Settings, X } from 'lucide-react';
 import { WORKFLOWS, findWorkflow } from '../config/workflows';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { isLikedSongs } from '../models/Playlist';
 import Button from './Button';
-import SegmentedControl from './SegmentedControl';
 
 const SmartIcon = findWorkflow('smart').icon;
 
@@ -118,13 +117,7 @@ function PlaylistPicker({ playlists, problems, smartIds, scopeIds, isRefreshing,
     );
 }
 
-const THEME_OPTIONS = [
-    { value: 'device', name: 'Same as this device', label: <Monitor size={16} aria-hidden="true" /> },
-    { value: 'light', name: 'Light', label: <Sun size={16} aria-hidden="true" /> },
-    { value: 'dark', name: 'Dark', label: <Moon size={16} aria-hidden="true" /> }
-];
-
-function Account({ profile, theme, onChangeTheme, onOpenLink, onOpenBackups, onLogOut }) {
+function Account({ profile, onOpenLink, onOpenBackups, onOpenTheme, onLogOut }) {
     const [isOpen, setIsOpen] = useState(false);
     const name = profile?.display_name || 'Connected';
     const photo = profile?.images?.[0]?.url;
@@ -134,11 +127,8 @@ function Account({ profile, theme, onChangeTheme, onOpenLink, onOpenBackups, onL
                 <div className="account-menu">
                     <Button kind="quiet" icon={Link} onClick={onOpenLink}>Open a playlist link</Button>
                     <Button kind="quiet" icon={LifeBuoy} onClick={onOpenBackups}>Backups</Button>
+                    <Button kind="quiet" icon={Palette} onClick={onOpenTheme}>Theme</Button>
                     <Button kind="quiet" icon={LogOut} onClick={onLogOut}>Log out</Button>
-                    <div className="account-look">
-                        <span>Look</span>
-                        <SegmentedControl label="Look" options={THEME_OPTIONS} value={theme} onChange={onChangeTheme} />
-                    </div>
                 </div>
             )}
             <button type="button" className="account-row" aria-expanded={isOpen} onClick={() => setIsOpen(prev => !prev)}>
@@ -177,6 +167,7 @@ function Sidebar({ isOpen, onClose, tools, picker, account }) {
                     {...account}
                     onOpenLink={thenClose(account.onOpenLink)}
                     onOpenBackups={thenClose(account.onOpenBackups)}
+                    onOpenTheme={thenClose(account.onOpenTheme)}
                 />
             </aside>
         </>

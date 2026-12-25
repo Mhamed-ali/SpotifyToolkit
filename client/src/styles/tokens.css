@@ -1,5 +1,6 @@
-/* The colors, type and sizes of the app. Everything else refers to these. */
-:root {
+/* The colors, type and sizes of the app. Everything else refers to these. The skins in themes/ replace them. */
+:root,
+[data-skin='classic'] {
     --font-title: 'Alexandria Variable', system-ui, sans-serif;
     --font-text: 'IBM Plex Sans Arabic', system-ui, sans-serif;
 
@@ -30,7 +31,8 @@
     --on-invert: #10201a;
 }
 
-:root[data-theme='light'] {
+:root[data-theme='light'],
+[data-skin='classic'][data-theme='light'] {
     color-scheme: light;
     --bg: #f3f7f4;
     --side: #eaf1ed;

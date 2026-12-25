@@ -1,4 +1,5 @@
-import { expect, test } from '../support/app.js';
+import { SKINS } from '../../client/src/config/skins.js';
+import { expect, inSkin, test } from '../support/app.js';
 import { songs } from '../support/fakeSpotify.js';
 import { NOSS, YELLOW, library } from '../support/library.js';
 
@@ -107,8 +108,14 @@ test('The last song can be reached above the bars at the bottom', async ({ app, 
     expect(bar.y + bar.height).toBeLessThanOrEqual((await tab(app, 'Home').boundingBox()).y);
 });
 
-for (const [colorScheme, width] of [['light', 390], ['light', 330], ['dark', 390], ['dark', 330]]) {
-    test(`Every tool fits and is readable in ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+const LOOKS = [
+    ['classic', 'light', 390],
+    ['classic', 'dark', 390],
+    ...SKINS.flatMap(({ id }) => ['light', 'dark'].map(colorScheme => [id, colorScheme, 330]))
+];
+
+for (const [skin, colorScheme, width] of LOOKS) {
+    test(`Every tool fits and is readable in ${skin}, ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
         await page.emulateMedia({ colorScheme });
         await page.setViewportSize({ width, height: 700 });
         await app.start(library({
@@ -116,7 +123,7 @@ for (const [colorScheme, width] of [['light', 390], ['light', 330], ['dark', 390
                 Mix: [YELLOW, YELLOW, NOSS],
                 'A playlist with a name that is far too long for the menu of the app and for its title': [YELLOW]
             }
-        }));
+        }), inSkin(skin));
         for (const tool of TOOLS) {
             await app.go(tool);
             await app.expectGoodLayout(tool);
@@ -129,12 +136,22 @@ for (const [colorScheme, width] of [['light', 390], ['light', 330], ['dark', 390
         await app.tick('Yellow');
         await app.withSelection('Move');
         await app.expectGoodLayout('the move dialog');
+        await page.keyboard.press('Escape');
+        await app.openThemes();
+        await app.expectGoodLayout('the themes');
     });
 
-    test(`Options, rankings and a shuffled playlist are readable in ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+    test(`Every chart in Insights fits and is readable in ${skin}, ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
         await page.emulateMedia({ colorScheme });
         await page.setViewportSize({ width, height: 700 });
-        await app.start(library());
+        await app.start(library(), inSkin(skin));
+        await app.expectGoodCharts();
+    });
+
+    test(`Options, rankings and a shuffled playlist are readable in ${skin}, ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: 700 });
+        await app.start(library(), inSkin(skin));
         await app.go('Duplicates');
         await page.getByText('How duplicates are found').click();
         await app.expectGoodLayout('the options for duplicates');
@@ -149,23 +166,27 @@ for (const [colorScheme, width] of [['light', 390], ['light', 330], ['dark', 390
     });
 }
 
-test('Everything that can be tapped is big enough for a finger', async ({ app, page }) => {
-    await app.start(library());
-    const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary')]
-        .filter(el => el.checkVisibility({ visibilityProperty: true }))
-        // A tick box is as big as its row or label
-        .filter(el => !(el.matches('input') && el.closest('.song, label')))
-        .map(el => ({ name: el.getAttribute('aria-label') ?? el.textContent.trim(), box: el.getBoundingClientRect() }))
-        .filter(({ box }) => box.height < 40 || box.width < 40)
-        .map(({ name, box }) => `${name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
-    for (const tool of TOOLS) {
-        await app.go(tool);
-        if (tool === 'Duplicates') await page.getByText('How duplicates are found').click();
-        expect(await small(), tool).toEqual([]);
-        if (tool !== 'Top songs') continue;
-        await app.button('Artists', { exact: true }).click();
-        expect(await small(), 'Top artists').toEqual([]);
-    }
-    await app.openSettings();
-    expect(await small(), 'the menu').toEqual([]);
-});
+for (const { id: skin } of SKINS) {
+    test(`Everything that can be tapped is big enough for a finger in ${skin}`, async ({ app, page }) => {
+        await app.start(library(), inSkin(skin));
+        const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary')]
+            .filter(el => el.checkVisibility({ visibilityProperty: true }))
+            // A tick box is as big as its row or label
+            .filter(el => !(el.matches('input') && el.closest('.song, label')))
+            .map(el => ({ name: el.getAttribute('aria-label') ?? el.textContent.trim(), box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.height < 40 || box.width < 40)
+            .map(({ name, box }) => `${name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
+        for (const tool of TOOLS) {
+            await app.go(tool);
+            if (tool === 'Duplicates') await page.getByText('How duplicates are found').click();
+            expect(await small(), tool).toEqual([]);
+            if (tool !== 'Top songs') continue;
+            await app.button('Artists', { exact: true }).click();
+            expect(await small(), 'Top artists').toEqual([]);
+        }
+        await app.openSettings();
+        expect(await small(), 'the menu').toEqual([]);
+        await app.button('Theme', { exact: true }).click();
+        expect(await small(), 'the themes').toEqual([]);
+    });
+}
