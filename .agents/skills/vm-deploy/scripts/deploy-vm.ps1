@@ -1,5 +1,5 @@
 param(
-    [string]$Branch = "anghami-integration",
+    [string]$Branch = "production",
     [string]$VmHost = "ubuntu@152.67.91.217",
     [string]$SshKey = "C:\Users\moham\OneDrive\Desktop\spotifytoolkit2\ssh-key-2026-06-05.key"
 )

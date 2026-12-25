@@ -28,32 +28,36 @@ This skill automates deploying and updating **Spotify Toolkit** on the Oracle Cl
 
 ## 2. Standard Deployment Workflow
 
-### Step 1: Commit & Push Local Changes
-Before deploying to the VM, verify unit tests pass locally and push the target branch (default: `anghami-integration`, or `production` after verification):
+The live site always runs the `production` branch. Every new feature starts from `production` on its own branch, and is merged back into `production` when it is approved.
+
+### Step 1: Merge the Feature & Push `production`
+Start a feature:
 ```powershell
+git checkout production
+git pull --ff-only origin production
+git checkout -b <feature-name>
+```
+When the feature is approved and the unit tests pass, bring it into `production` and push:
+```powershell
+git checkout production
+git merge <feature-name>
 npm test
-git push origin <branch-name>
+git push origin production
 ```
 
 ### Step 2: Run the Automated VM Deployment Script
 Execute the helper script [deploy-vm.ps1](./scripts/deploy-vm.ps1) from the workspace root:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .agents/skills/vm-deploy/scripts/deploy-vm.ps1 -Branch "anghami-integration"
+powershell -ExecutionPolicy Bypass -File .agents/skills/vm-deploy/scripts/deploy-vm.ps1
 ```
-To promote and deploy `production` after verifying `anghami-integration`:
-```powershell
-git checkout production
-git merge anghami-integration
-git push origin production
-powershell -ExecutionPolicy Bypass -File .agents/skills/vm-deploy/scripts/deploy-vm.ps1 -Branch "production"
-```
+It deploys `production` unless another branch is given with `-Branch "<branch-name>"`.
 
 ---
 
 ## 3. What the Deployment Script Does on the VM
 
 1. **2 GB Swap Guard:** Checks if `/swapfile` is active (`swapon --show`). If not, creates and enables a 2 GB swapfile (`/swapfile`) and persists it in `/etc/fstab` so `vite build` never triggers an Out-Of-Memory (OOM) crash on the 1 GB RAM VM.
-2. **Repository Sync:** Clones `/home/ubuntu/spotifytoolkit` if missing, fetches `origin`, checks out the requested branch (`anghami-integration` or `production`), and resets cleanly to `origin/<branch>`.
+2. **Repository Sync:** Clones `/home/ubuntu/spotifytoolkit` if missing, fetches `origin`, checks out the requested branch (default: `production`), and resets cleanly to `origin/<branch>`.
 3. **Environment Configuration (`server/.env`):** Preserves existing Spotify credentials (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` from `/home/ubuntu/SpotifyToolkit2.0/.env.local` or `/home/ubuntu/spotifytoolkit/server/.env`) and sets:
    - `PORT=8888`
    - `HOST=127.0.0.1`
