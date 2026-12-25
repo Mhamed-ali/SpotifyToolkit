@@ -129,6 +129,11 @@ class App {
         await this.page.getByRole('button', { name: /Settings$/ }).click();
     }
 
+    /** On phones: what is behind the button beside the search. */
+    async openFilter() {
+        await this.button('Filter', { exact: true }).click();
+    }
+
     async openThemes() {
         await this.openSettings();
         await this.button('Theme', { exact: true }).click();

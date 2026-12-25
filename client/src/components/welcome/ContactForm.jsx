@@ -5,6 +5,7 @@ import Button from '../Button';
 const readFields = (form) =>
     Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]));
 
+/** Not there without a key, because then no message can be sent. */
 function ContactForm() {
     const [key] = useState(readContactKey);
     const [status, setStatus] = useState('writing'); // 'writing' | 'sending' | 'sent'
@@ -31,6 +32,8 @@ function ContactForm() {
         }
     };
 
+    if (!key) return null;
+
     return (
         <section id="contact" className="welcome-section" aria-labelledby="contact-title">
             <div>
@@ -41,8 +44,7 @@ function ContactForm() {
                 <p role="status">Thank you. Your message was sent.</p>
             ) : (
                 <form onSubmit={send}>
-                    {!key && <p className="contact-off">This form is not switched on yet, so it cannot send messages. Please come back soon.</p>}
-                    <fieldset disabled={!key}>
+                    <fieldset>
                         <label className="field">
                             Name
                             <input type="text" name="name" placeholder="Your name" autoComplete="name" maxLength={100} required />

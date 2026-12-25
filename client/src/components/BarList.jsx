@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import Button from './Button';
 
 /**
@@ -25,6 +26,7 @@ export function Bars({ bars, active, onSelect, limit = Infinity, total }) {
                             {count.toLocaleString()}
                             {total > 0 && ` (${describeShare(count / total)})`}
                         </span>
+                        <ChevronRight size={15} className="bar-arrow" aria-hidden="true" />
                         <span className="bar" style={{ '--share': `${(count / max) * 100}%` }} />
                     </button>
                 ))}

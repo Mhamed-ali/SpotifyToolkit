@@ -29,7 +29,7 @@ function Recaps({ tracks, onOpen, onSave }) {
     const [isAllShown, setIsAllShown] = useState(false);
     if (recaps.length === 0) return null;
     return (
-        <section className="panel" aria-label="Monthly recaps">
+        <section id="recaps" className="panel" aria-label="Monthly recaps">
             <div className="panel-head">
                 <h2>Monthly recaps</h2>
                 {recaps.length > FIRST && (

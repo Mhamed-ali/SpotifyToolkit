@@ -26,13 +26,15 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **For every change:** the playlist is read again first, a backup is saved, only what Spotify confirmed is reported, and **Undo** puts it back. The last 40 backups can be saved to a file and used in another browser.
 
-**On every song:** the cover plays it, and the button at the end opens it in Spotify.
+**On every song:** the cover plays it, and the button at the end opens it in Spotify. A click anywhere else ticks it. With Shift, a click ticks all songs since the last one.
 
 **Opening again is fast:** the browser remembers the songs of playlists that did not change since the last visit. Logging out removes them.
 
-**Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. The app starts in Gallery, dark. Choose another under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen.
+**Every tool has its own address,** with the chosen playlists in it. So Back and Forward work, a reload stays where you were, and a tool can be a bookmark. On phones, Back closes the menu or a dialog first.
 
-**About the site:** below the login, and from the footer of Home, there are answers to frequent questions, a privacy policy and a contact form. The form stays off until it has a key, see part 3.10 of the [Architecture](./docs/ARCHITECTURE.md).
+**Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. The app starts in Gallery, dark. Choose another under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen. On big screens the lists use the whole width, and the tools in the menu can be folded to see more playlists.
+
+**About the site:** below the login, and from the footer of Home, there are answers to frequent questions, a privacy policy and a contact form. The form is not shown until it has a key, see part 3.10 of the [Architecture](./docs/ARCHITECTURE.md).
 
 ---
 

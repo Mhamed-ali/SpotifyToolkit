@@ -1,3 +1,5 @@
+export const SITE_NAME = 'Spotify Toolkit';
+
 /** Who made the site, as its own pages say it. */
 export const MAKER = 'NoName';
 

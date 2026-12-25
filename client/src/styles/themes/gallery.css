@@ -57,7 +57,7 @@
     }
 
     h1 {
-        font-size: 50px;
+        font-size: clamp(38px, 4vw, 50px);
         font-weight: 300;
         letter-spacing: -0.045em;
         line-height: 1.08;
@@ -132,6 +132,10 @@
         background: var(--accent-soft);
         font-weight: 400;
         padding-inline: 18px;
+    }
+
+    .button.quiet:not(.icon-only, .account-menu *) {
+        border-color: var(--line-strong);
     }
 
     .button.quiet {
@@ -327,6 +331,7 @@
     }
 
     .song {
+        grid-template-columns: 18px 60px minmax(0, 5fr) minmax(0, 2fr) 78px;
         border: 0;
         border-radius: 14px;
         contain-intrinsic-size: auto 76px;
@@ -395,6 +400,7 @@
             grid-column: 4;
             align-self: start;
             justify-content: flex-end;
+            justify-self: end;
             max-width: 140px;
             font-size: 13px;
         }
@@ -408,7 +414,25 @@
         }
     }
 
-    @media (max-width: 860px) {
+    @media (min-width: 1760px) {
+        .songs {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        /* Two or four, so that most copies stay next to the one to keep */
+        .song-group .songs {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (min-width: 2300px) {
+        .songs,
+        .song-group .songs {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 860px), (max-width: 1024px) and (max-height: 500px) {
         .facts.big {
             --fact-size: 31px;
         }

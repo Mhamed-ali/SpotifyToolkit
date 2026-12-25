@@ -106,7 +106,6 @@
 /* The themes have sizes of their own for every h2 */
 .welcome .welcome-section h2 { margin-bottom: 6px; font-size: 24px; }
 .welcome .privacy h2 { margin-top: 18px; font-size: 20px; }
-footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
 
 .questions details:not(:last-child) { border-bottom: 1px solid var(--line); }
 .questions details:first-child { margin-top: -12px; }
@@ -159,16 +158,9 @@ footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
 
 .welcome-section :is(input, textarea) { width: 100%; }
 
-.welcome-section fieldset:disabled .field { opacity: 0.6; }
 .welcome-section fieldset > :nth-child(n + 3) { grid-column: 1 / -1; }
 .welcome-section fieldset > .button { justify-self: start; min-height: 46px; padding: 0 24px; }
 .welcome-section .error { margin-top: 14px; }
-
-.contact-off {
-    margin-bottom: 18px;
-    padding-inline-start: 14px;
-    border-inline-start: 3px solid var(--warn);
-}
 
 .info-page {
     display: flex;
@@ -198,15 +190,19 @@ footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
 }
 
 .site-footer {
-    display: grid;
-    grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
-    gap: 28px 40px;
-    padding: 36px 0 48px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 40px;
+    padding: 28px 0 40px;
     border-top: 1px solid var(--line);
     font-size: 14px;
 }
 
-.site-footer :is(a, button) {
+.site-footer ul { display: flex; flex-wrap: wrap; gap: 0 28px; }
+
+.site-footer a {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -215,15 +211,9 @@ footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
     text-decoration: none;
 }
 
-.site-footer :is(a, button):hover { color: var(--text); text-decoration: underline; }
+.site-footer a:hover { color: var(--text); text-decoration: underline; }
 
 .page > .site-footer { margin-top: 14px; padding-bottom: 0; }
-
-/* Beside the menu there is less room, so the name of the maker gets a line of its own */
-@media (max-width: 1240px) {
-    .page > .site-footer { grid-template-columns: repeat(3, auto); }
-    .page > .site-footer > p { grid-column: 1 / -1; }
-}
 
 .heart {
     flex: none;
@@ -233,9 +223,7 @@ footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
 
 .site-footer p .heart { vertical-align: -2px; }
 
-.soon { font: 600 22px/1.3 var(--font-title); }
-
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-width: 1024px) and (max-height: 500px) {
     .login, .welcome { padding-inline: 20px; }
 
     .start {
@@ -249,7 +237,5 @@ footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
     .welcome-section fieldset { grid-template-columns: minmax(0, 1fr); }
     .questions details:first-child { margin-top: 0; }
 
-    .site-footer, .page > .site-footer { grid-template-columns: 1fr 1fr; }
-    .site-footer > p { grid-column: 1 / -1; }
-    .site-footer :is(a, button), .back { min-width: 44px; min-height: 44px; }
+    .site-footer a, .back { min-width: 44px; min-height: 44px; }
 }

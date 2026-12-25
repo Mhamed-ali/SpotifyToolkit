@@ -64,7 +64,7 @@ client/src/
 │   ├── LoginScreen, InfoScreen   # Before the login, and the pages about the site after it
 │   ├── welcome/                  # Parts of those two: points, questions, contact form, privacy policy, footer
 │   ├── Button, SegmentedControl, Modal                # Building blocks
-│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme, Soon
+│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme
 ├── hooks/
 │   ├── useLibrary.js             # Login, profile and the list of playlists
 │   ├── useTrackStore.js          # The songs of every playlist loaded so far, and what is missing
@@ -75,7 +75,8 @@ client/src/
 │   ├── useSmartPlaylists.js      # The rules of smart playlists
 │   ├── useReplacementSearch.js   # Playable versions of unavailable songs
 │   ├── useTopTracks.js           # Top songs, artists and genres, and recently played
-│   ├── useTheme.js, useIsPhone.js, useDialogFocus.js, useHash.js
+│   ├── useSteps.js               # What the Back button of the browser or phone goes through
+│   ├── useTheme.js, useIsPhone.js, useIsStuck.js, useDialogFocus.js, usePopup.js, useHash.js
 │   └── useCorrections.js, useSavedState.js, useToast.js
 ├── services/
 │   ├── auth.service.js           # The access token, in memory only, and its renewal
@@ -87,7 +88,7 @@ client/src/
 │   ├── playlistOrder.js          # Sorting and shuffling. Save this order only ever moves songs
 │   ├── playlistBackups.js        # Backups in the browser, grouped by change, and as a file
 │   ├── changePlans.js            # What the Remove and Replace dialogs show, and then run
-│   ├── tickSummary.js            # What "Select all" and the box of a playlist tick, and how much of it is ticked
+│   ├── tickSummary.js            # What "Select all", Shift and click, and the box of a playlist tick, and how much of it is ticked
 │   ├── smartPlaylists.js         # Rules, and which new songs fit them
 │   ├── trackViews.js             # Merging copies, marking Arabic songs, unsorted songs, filtering and sorting
 │   ├── filters/ArabicDetector.js # Whether a song is Arabic, and why
@@ -103,7 +104,7 @@ client/src/
 ├── styles/                       # tokens (colors, light and dark), base, layout, components, welcome
 │   └── themes/                   # What each theme changes: hifi, poster, mixtape, gallery
 ├── providers/ProviderFactory.js  # The Spotify functions the app uses, and link parsing
-├── config/                       # Tools, themes (skins.js), the maker and pages of the site (site.js), and the settings that the browser remembers
+├── config/                       # Tools and their addresses (address.js), themes (skins.js), the maker and pages of the site (site.js), and the settings that the browser remembers
 ├── models/Playlist.js            # Liked Songs as a playlist, and who can edit what
 └── utils/                        # Dates and durations, comparing titles, downloads, log
 ```
@@ -112,7 +113,11 @@ client/src/
 
 **Themes:** in the code a theme is a *skin*, because `theme` is light or dark. `<html>` has both as `data-skin` and `data-theme`. The default is Gallery in dark, set in `config/skins.js` and `index.html`. Classic is `styles/tokens.css` alone. Every other skin is one file in `styles/themes/` that replaces the colors and fonts and restyles what makes it different; the components are the same. A browser loads only the fonts of the chosen skin. To add one: a line in `config/skins.js`, a file in `styles/themes/`, and its imports in `main.jsx`. The screen tests then check it on every screen, light and dark.
 
-**What the browser stores** (localStorage): options (`toolkit_options`), light or dark (`toolkit_theme`), the theme (`toolkit_skin`), whether the old default theme has given way to Gallery (`toolkit_gallery_default`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`), corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). During a login, also the tool or playlist link to open after it (`pending_workflow`, `pending_playlist_link`). The songs of the last visit, whether they still play, and the genres and countries of their artists, are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
+**Sizes of screens:** the phone layout is for windows up to 860px wide, and for phones on their side: up to 1024px wide and at most 500px high. A media query cannot use a variable, so the same line is in `layout.css`, `base.css`, `components.css`, `welcome.css`, every skin and `useIsPhone.js`. Change them together. Computers get what `(min-width: 1025px), (min-width: 861px) and (min-height: 501px)` matches. The page grows to 2000px, and Gallery puts up to four songs beside each other.
+
+**Addresses and Back:** the open tool and the chosen playlists are in the part of the address after `#`, such as `#duplicates` or `#songs/<playlist ids>` (`config/address.js`). A browser does not send that part to the server. `useSteps.js` adds a step to the history for every tool, and one for a menu or dialog over the page, so that Back closes it. Ticking one playlist more replaces the step. Filters, ticks and searches are not part of the address. After a reload, the chosen playlists load first and the rest of the library after them, for the counts in the menu.
+
+**What the browser stores** (localStorage): options (`toolkit_options`), light or dark (`toolkit_theme`), the theme (`toolkit_skin`), whether the old default theme has given way to Gallery (`toolkit_gallery_default`), Excel columns (`toolkit_export_fields`), whether the tools in the menu are folded (`toolkit_tools_folded`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`), corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). During a login, also the tool or playlist link to open after it (`pending_workflow`, `pending_playlist_link`). The songs of the last visit, whether they still play, and the genres and countries of their artists, are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
 
 ---
 
@@ -215,8 +220,8 @@ A period is a value of the "date added" filter, so the numbers, the charts and t
 
 - **After the login:** Home has the same footer. Its links open `InfoScreen.jsx` with the questions and contact form, or the privacy policy, for the addresses in `INFO_HASHES`. `App.jsx` keeps its state meanwhile, so the library does not load again.
 - **Privacy policy:** the page changes with the part of the address after `#` (`useHash.js`), so `/#privacy` works without a change to Nginx. `PrivacyPage.jsx` describes what the app stores and sends, so it changes together with that.
-- **Contact form:** the browser sends the message to [Web3Forms](https://web3forms.com), which emails it (`contact.service.js`). The key is in the `contact-form-key` tag of `client/index.html`. It is public, and does not show the address the messages go to. While it is empty, the form is off and the privacy policy leaves Web3Forms out.
-- **Not there yet:** in `SiteFooter.jsx`, a link without an `href` opens the "Coming soon" pop-up. Give it an `href` when its page exists.
+- **Contact form:** the browser sends the message to [Web3Forms](https://web3forms.com), which emails it (`contact.service.js`). The key is in the `contact-form-key` tag of `client/index.html`. It is public, and does not show the address the messages go to. While it is empty, the form and the links to it are not shown, and the privacy policy leaves Web3Forms out.
+- **Footer:** `SiteFooter.jsx` has only links to pages that exist. Add a link when its page is there.
 
 ---
 

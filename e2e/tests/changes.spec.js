@@ -39,7 +39,7 @@ test('Removing duplicates keeps one copy, and undo brings the other back', async
     expect(app.spotify.names('Mix')).toEqual(['Nour El Ain', 'Yellow', 'Clocks']);
     await app.undo();
     expect(app.spotify.names('Mix')).toEqual(['Nour El Ain', 'Yellow', 'Clocks', 'Yellow']);
-    await expect(app.count).toHaveText('2');
+    await expect(app.count).toHaveText('1 extra copy');
 });
 
 test('Removing from Liked Songs and undoing it', async ({ app }) => {
@@ -331,6 +331,7 @@ test('Undo works after reloading the page, and keeps songs added since', async (
     app.spotify.playlist('Party').songs.push(added);
     await app.page.reload();
     await app.settled();
+    await app.go('Home');
     await app.page.getByRole('region', { name: 'Recent changes' }).getByRole('button', { name: 'Undo' }).click();
     await expect(app.toast).toContainText('Undone. "Party" is back as before.');
     expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss', 'Added In Spotify']);

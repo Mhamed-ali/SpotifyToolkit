@@ -22,3 +22,4 @@
 22: better excel export: whole library from Home with a sheet for each playlist, filters, real lengths and dates, genre [done]
 23: page before the login with what the toolkit does, questions, contact form (off until it has a key), privacy policy, and a footer that is also on Home [done]
 24: on phones, the button to choose a playlist looks like a button, says what it chooses, and opens the menu at the playlists [done]
+25: better on big screens and phones: full width, songs higher on the page, choosing several playlists on phones, Back button and an address for each tool, Shift and click, search that stays in view [done]

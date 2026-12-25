@@ -139,7 +139,6 @@
 
     .button.quiet {
         box-shadow: none;
-        border-color: transparent;
     }
 
     .segments {
@@ -333,7 +332,7 @@
         mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
     }
 
-    @media (min-width: 861px) {
+    @media (min-width: 1025px), (min-width: 861px) and (min-height: 501px) {
         .song {
             grid-template-columns: 18px 32px minmax(0, 7fr) minmax(0, 2fr) 86px;
             padding: 3px 10px;
@@ -379,7 +378,7 @@
         }
     }
 
-    @media (max-width: 860px) {
+    @media (max-width: 860px), (max-width: 1024px) and (max-height: 500px) {
         .facts.big {
             --fact-size: 34px;
         }

@@ -5,7 +5,7 @@
 const CONTACT_URL = 'https://api.web3forms.com/submit';
 const TIMEOUT_MS = 20000;
 
-/** The key in index.html. It is public. Without one, no message can be sent, and the form says so. */
+/** The key in index.html. It is public. Without one, no message can be sent, and the site shows no form. */
 export const readContactKey = () => document.querySelector('meta[name="contact-form-key"]')?.content.trim() ?? '';
 
 /**

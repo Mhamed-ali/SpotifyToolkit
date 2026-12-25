@@ -173,7 +173,7 @@ const VIEW_COMPONENTS = {
 function Explorer({ view, onChangeView, results, ...props }) {
     const ChosenView = VIEW_COMPONENTS[view];
     return (
-        <section className="panel explorer" aria-label="Explore your songs">
+        <section id="charts" className="panel explorer" aria-label="Explore your songs">
             <div className="panel-head">
                 <h2>Explore your songs</h2>
                 <SegmentedControl label="Show by" options={VIEWS} value={view} onChange={onChangeView} />

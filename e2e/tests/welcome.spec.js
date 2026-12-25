@@ -39,6 +39,7 @@ test('The page before the login says what the toolkit does and answers questions
 });
 
 test('The privacy policy has an address of its own, and there is a way back', async ({ app, page }) => {
+    await app.setContactKey('key-1');
     await app.open(signedOut());
     await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' }).click();
     await expect(app.heading).toHaveText('Privacy policy');
@@ -55,6 +56,7 @@ test('The privacy policy has an address of its own, and there is a way back', as
 });
 
 test('Home ends with the same footer, and its links lead back to the library as it was', async ({ app, page }) => {
+    await app.setContactKey('key-1');
     await app.start(library());
     const requests = app.spotify.requests.length;
     const link = (name) => page.locator('footer').getByRole('link', { name });
@@ -71,9 +73,6 @@ test('Home ends with the same footer, and its links lead back to the library as 
     await expect(app.heading).toHaveText('Your library');
     expect(app.spotify.requests).toHaveLength(requests);
 
-    await page.locator('footer').getByRole('button', { name: 'Support the project' }).click();
-    await expect(app.dialog).toContainText('Coming soon');
-    await page.keyboard.press('Escape');
     // The other tools have no footer
     await app.go('All songs');
     await expect(page.locator('footer')).toHaveCount(0);
@@ -89,28 +88,25 @@ test('A message can be sent after the login too', async ({ app, page }) => {
     expect(sent).toEqual([{ access_key: 'key-1', ...MESSAGE }]);
 });
 
-test('What is not there yet opens a pop-up that says so', async ({ app, page }) => {
-    await app.open(signedOut());
-    const footer = page.getByRole('contentinfo');
-    for (const name of ['How-to guide', 'Changelog', 'Blog', 'AI assistants', 'Terms of use', 'Stats', 'Support the project']) {
-        await footer.getByRole('button', { name }).click();
-        await expect(app.dialog.getByRole('heading', { name })).toBeVisible();
-        await expect(app.dialog).toContainText('Coming soon');
-        await app.dialog.getByRole('button', { name: 'OK' }).click();
-        await expect(app.dialog).toHaveCount(0);
-        await expect(footer.getByRole('button', { name })).toBeFocused();
-    }
-});
-
-test('Without a key the contact form is off and says so', async ({ app, page }) => {
+test('Without a key there is no contact form, and no link to one', async ({ app, page }) => {
     await app.setContactKey('');
     await app.open(signedOut());
-    await expect(contact(page)).toContainText('This form is not switched on yet');
-    await expect(contact(page).getByRole('button', { name: 'Send message' })).toBeDisabled();
-    await expect(contact(page).getByLabel('Message')).toBeDisabled();
+    await expect(page.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible();
+    await expect(contact(page)).toHaveCount(0);
+    await expect(page.getByRole('contentinfo').getByRole('link')).toHaveText(['Questions', 'Privacy policy']);
     await page.goto('/#privacy');
     await expect(app.heading).toHaveText('Privacy policy');
     await expect(page.getByText('Web3Forms')).toHaveCount(0);
+});
+
+test('The footer has only links that lead somewhere', async ({ app, page }) => {
+    await app.setContactKey('key-1');
+    await app.open(signedOut());
+    const footer = page.getByRole('contentinfo');
+    await expect(footer.getByRole('link')).toHaveText(['Questions', 'Contact', 'Privacy policy']);
+    await expect(footer.getByRole('button')).toHaveCount(0);
+    await footer.getByRole('link', { name: 'Contact' }).click();
+    await expect(contact(page).getByRole('heading', { name: 'Contact' })).toBeInViewport();
 });
 
 test('A message is sent once, and only then it says so', async ({ app, page }) => {

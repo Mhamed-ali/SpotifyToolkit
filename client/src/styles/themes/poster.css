@@ -88,7 +88,7 @@
     }
 
     h1 {
-        font-size: 68px;
+        font-size: clamp(44px, 7.2vw - 26px, 68px);
         font-weight: 400;
         line-height: 0.95;
         letter-spacing: 0;
@@ -172,11 +172,7 @@
         background: var(--danger-fill);
     }
 
-    .button.quiet {
-        border-color: transparent;
-    }
-
-    .sidebar .button {
+    .button.quiet:is(.icon-only, .account-menu *) {
         border-color: transparent;
     }
 
@@ -454,13 +450,13 @@
         border-radius: 0;
     }
 
-    @media (min-width: 861px) {
+    @media (min-width: 1025px), (min-width: 861px) and (min-height: 501px) {
         .song-groups {
             --song-edge: 14px;
         }
     }
 
-    @media (max-width: 860px) {
+    @media (max-width: 860px), (max-width: 1024px) and (max-height: 500px) {
         .facts.big {
             --fact-size: 32px;
         }

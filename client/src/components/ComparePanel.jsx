@@ -24,8 +24,8 @@ function PlaylistSelect({ id, label, playlists, value, onChange }) {
     );
 }
 
-/** `incomplete` names the chosen playlists that did not load fully. Their results would be wrong. */
-function ComparePanel({ playlists, compare, resultCount, isLoading, incomplete, canSync, isBusy, isSyncing, onChange, onSync }) {
+/** `targetName` is the name of the second playlist. `incomplete` names the chosen playlists that did not load fully. Their results would be wrong. */
+function ComparePanel({ playlists, compare, targetName, resultCount, isLoading, incomplete, canSync, isBusy, isSyncing, onChange, onSync }) {
     const songCount = `${resultCount.toLocaleString()} ${resultCount === 1 ? 'song' : 'songs'}`;
     let status;
     if (isLoading) status = 'Loading both playlists...';
@@ -50,11 +50,12 @@ function ComparePanel({ playlists, compare, resultCount, isLoading, incomplete, 
                 {compare.operation === 'diff' && resultCount > 0 && (
                     <Button
                         kind="primary"
+                        className="long"
                         onClick={onSync}
                         disabled={isBusy || !canSync}
-                        title={canSync ? undefined : "You can't edit the second playlist"}
+                        title={canSync ? undefined : `You can't edit "${targetName}"`}
                     >
-                        {isSyncing ? 'Adding...' : `Add ${songCount} to the second`}
+                        {isSyncing ? 'Adding...' : <>Add {songCount} to <bdi>{targetName}</bdi></>}
                     </Button>
                 )}
             </div>

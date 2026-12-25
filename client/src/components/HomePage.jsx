@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CircleCheck, Undo2 } from 'lucide-react';
+import { ChevronRight, CircleCheck, Undo2 } from 'lucide-react';
 import { countByYearAdded, withOwnDates } from '../services/trackViews';
 import Button from './Button';
 import ChangeText from './ChangeText';
@@ -30,7 +30,9 @@ function YearChart({ tracks, isMine, onOpenYear }) {
             title="Songs added each year"
             columns={years.map(({ year, count }) => ({ id: String(year), label: year, name: `added in ${year}`, count }))}
             onSelect={onOpenYear}
-        />
+        >
+            <p className="note">Choose a year to see its songs.</p>
+        </ColumnChart>
     );
 }
 
@@ -67,7 +69,10 @@ function HomePage({ tracks, isMine, playlistCount, arabicCount, isLoading, tasks
                 </p>
                 <button type="button" className="share" onClick={onOpenArabic} title="Show the Arabic songs">
                     <span className="share-bar" style={{ '--share': `${arabicShare}%` }} />
-                    <span><i className="dot" />{arabicCount.toLocaleString()} Arabic ({arabicShare}%)</span>
+                    <span className="share-link">
+                        <i className="dot" />{arabicCount.toLocaleString()} Arabic ({arabicShare}%)
+                        <ChevronRight size={18} aria-hidden="true" />
+                    </span>
                     <span className="note">{(tracks.length - arabicCount).toLocaleString()} other</span>
                 </button>
             </section>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { readAddress } from '../config/address';
 import { findWorkflow, goToSpotifyLogin } from '../config/workflows';
 import { useHash, useScrollToHash } from '../hooks/useHash';
 import Button from './Button';
@@ -36,6 +37,9 @@ function Start({ provider }) {
     const [link, setLink] = useState('');
     const [linkError, setLinkError] = useState(null);
 
+    // The address of a tool, such as from a bookmark, opens it after the login
+    const continueToTool = () => goToSpotifyLogin({ workflow: readAddress(window.location.hash)?.workflow });
+
     const openLink = (event) => {
         event.preventDefault();
         if (!link.trim()) return;
@@ -49,7 +53,7 @@ function Start({ provider }) {
                 <Logo />
                 <h1>Put your Spotify library in order</h1>
                 <p className="login-text">Find your Arabic songs, clean up duplicates, sort what you liked, and keep playlists up to date.</p>
-                <Button kind="primary" className="large" onClick={() => goToSpotifyLogin()}>Continue with Spotify</Button>
+                <Button kind="primary" className="large" onClick={continueToTool}>Continue with Spotify</Button>
                 {isOffline && <p className="error" role="alert">The login server is not running. Start it, then reload this page.</p>}
             </div>
             <div className="start-choices">

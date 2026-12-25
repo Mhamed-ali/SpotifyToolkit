@@ -30,8 +30,9 @@ import RemoveDialog from './components/dialogs/RemoveDialog';
 import ReplaceDialog from './components/dialogs/ReplaceDialog';
 import SaveDialog from './components/dialogs/SaveDialog';
 import ThemeDialog from './components/dialogs/ThemeDialog';
+import { readAddress, writeAddress } from './config/address';
 import { restoreOptions } from './config/options';
-import { INFO_HASHES } from './config/site';
+import { INFO_HASHES, SITE_NAME } from './config/site';
 import { findSkin } from './config/skins';
 import { findWorkflow, takeStart } from './config/workflows';
 import { useArtistCountries, useArtistGenres } from './hooks/useArtistLookup';
@@ -44,6 +45,7 @@ import { useReplacementSearch } from './hooks/useReplacementSearch';
 import { useSavedState } from './hooks/useSavedState';
 import { useSmartPlaylists } from './hooks/useSmartPlaylists';
 import { useSongViews } from './hooks/useSongViews';
+import { useSteps } from './hooks/useSteps';
 import { useTheme } from './hooks/useTheme';
 import { useTicks } from './hooks/useTicks';
 import { useToast } from './hooks/useToast';
@@ -70,9 +72,12 @@ const logger = createClientLogger('App');
 const provider = getMusicProvider();
 
 const WHOLE_LIBRARY = new Set(['ALL']);
+const NO_PLAYLISTS = new Set();
 const NOTHING = [];
 const isAnyones = () => true;
 const RECENT_CHANGES = 4;
+// A random order is for the list it was made for
+const withoutShuffle = (sort) => (isShuffle(sort) ? 'default' : sort);
 
 const PAGE_TEXT = {
     songs: 'Every song in the playlists you choose, each of them once.',
@@ -100,10 +105,10 @@ function App() {
     const smart = useSmartPlaylists(profile?.id);
 
     // What the user is looking at
-    const [workflow, setWorkflow] = useState('home');
-    const [scopeIds, setScopeIds] = useState(WHOLE_LIBRARY);
+    const [workflow, setWorkflow] = useState(() => readAddress(window.location.hash)?.workflow ?? 'home');
+    const [scopeIds, setScopeIds] = useState(() => readAddress(window.location.hash)?.scopeIds ?? WHOLE_LIBRARY);
     const [filters, setFilters] = useState(NO_FILTERS);
-    const [sortBy, setSortBy] = useState('default');
+    const [chosenSort, setSortBy] = useState('default');
     const [compare, setCompare] = useState({ a: '', b: '', operation: 'diff' });
     const [topRange, setTopRange] = useState(TOP_RANGES[0].id);
     const [topChoice, setTopChoice] = useState('songs'); // 'songs' | 'artists' | 'genres'
@@ -120,9 +125,30 @@ function App() {
     const [exportFields, setExportFields] = useSavedState('toolkit_export_fields', restoreExportFields);
 
     const isArabicView = workflow === 'arabic';
+    const isDuplicates = workflow === 'duplicates';
+    // Nobody added the songs of a ranking, so they have no such order
+    const sortBy = workflow === 'top50' && chosenSort.startsWith('added') ? 'default' : chosenSort;
     const { usesScope = false } = findWorkflow(workflow);
     const closeDialog = useCallback(() => setDialog(null), []);
     const closeMenu = useCallback(() => setOpenMenuAt(null), []);
+    const closeWhatIsOpen = useCallback(() => {
+        closeMenu();
+        closeDialog();
+    }, [closeMenu, closeDialog]);
+    // Back and Forward lead to a tool as it opens, without the filters it had
+    const showAddress = useCallback((address) => {
+        const place = readAddress(address);
+        if (!place) return;
+        setWorkflow(place.workflow);
+        if (place.scopeIds) setScopeIds(place.scopeIds);
+        setFilters(NO_FILTERS);
+        setSortBy(withoutShuffle);
+    }, []);
+    const goTo = useSteps({
+        isCovered: openMenuAt !== null || dialog !== null,
+        onUncover: closeWhatIsOpen,
+        onArrive: showAddress
+    });
     // A day belongs to the period it was chosen in
     const changeFilters = useCallback((changes) => setFilters(prev => ({ ...prev, ...(changes.added && { day: null }), ...changes })), []);
     const changeOptions = useCallback((changes) => setOptions(prev => ({ ...prev, ...changes })), [setOptions]);
@@ -137,14 +163,17 @@ function App() {
             onLoaded: ({ playlists, likedCount, linked }) => {
                 const ids = [...(likedCount > 0 ? [PLAYLIST_IDS.LIKED_SONGS] : []), ...playlists.map(p => p.id)];
                 setCompare({ a: ids[0] ?? '', b: ids[1] ?? ids[0] ?? '', operation: 'diff' });
-                setWorkflow(linked ? 'songs' : start.workflow);
-                if (linked) {
-                    setScopeIds(new Set([linked.id]));
-                    showToast(`Opened "${linked.name}".`);
-                }
+                // What the user chose before the login comes before what the address says
+                const workflow = linked ? 'songs' : start.workflow;
+                if (!workflow) return;
+                const scope = linked ? new Set([linked.id]) : WHOLE_LIBRARY;
+                setWorkflow(workflow);
+                setScopeIds(scope);
+                goTo(writeAddress(workflow, scope), { isReplacing: true });
+                if (linked) showToast(`Opened "${linked.name}".`);
             }
         });
-    }, [loadLibrary, showToast]);
+    }, [loadLibrary, showToast, goTo]);
 
     // Once per page load, so that logging out does not start a new session
     const hasStartedRef = useRef(false);
@@ -187,6 +216,7 @@ function App() {
     const isOnlyOfOthers = scopePlaylists.length > 0 && !scopePlaylists.some(canEdit);
     const countsAsMine = isOnlyOfOthers ? isAnyones : isMine;
     const isWholeLibrary = scopePlaylists === playlists;
+    const shownScopeIds = isWholeLibrary ? WHOLE_LIBRARY : scopeIds;
     const scopeName = isWholeLibrary ? 'Everything' : scopePlaylists.map(p => p.name).join(' + ');
 
     // =========================================================================
@@ -200,7 +230,9 @@ function App() {
         return [...new Set([...compared, ...scopePlaylists])];
     }, [workflow, playlistA, playlistB, scopePlaylists]);
 
-    const nextToLoad = wantedPlaylists.find(p => !store.songs[p.id]);
+    // Then the rest of the library, because the numbers in the menu are about all of it
+    const isLoadingSongs = wantedPlaylists.some(p => !store.songs[p.id]);
+    const nextToLoad = [...wantedPlaylists, ...playlists].find(p => !store.songs[p.id]);
     const { load: loadSongs } = store;
     useEffect(() => {
         if (status === 'ready' && nextToLoad) loadSongs(nextToLoad);
@@ -238,14 +270,18 @@ function App() {
     const ownTracks = { compare: comparedTracks, top50: top.items }[workflow] ?? null;
     const viewSource = ownTracks ?? scopeTracks;
 
-    const isLoadingSongs = Boolean(nextToLoad);
+    // The numbers in the menu need the genres of all songs, but those on the screen go first
+    const otherTracks = useMemo(
+        () => (nextToLoad ? NOTHING : playlists.flatMap(p => store.songs[p.id] || NOTHING)),
+        [nextToLoad, playlists, store.songs]
+    );
     // Starts before the browser draws, so that the loading bar stays between the songs and the genres
     useLayoutEffect(() => {
         if (status !== 'ready' || isLoadingSongs) return;
-        loadGenres(viewSource
+        loadGenres([...viewSource, ...otherTracks]
             .filter(ArabicDetector.needsGenres)
             .flatMap(item => (item.track.artists || []).map(a => a.id)));
-    }, [status, isLoadingSongs, viewSource, loadGenres]);
+    }, [status, isLoadingSongs, viewSource, otherTracks, loadGenres]);
 
     // =========================================================================
     // THE SONGS
@@ -295,17 +331,18 @@ function App() {
         ? views.shownTracks.filter(item => !solvedIds.has(item.track.id))
         : views.shownTracks), [filters.onlyUnavailable, solvedIds, views.shownTracks]);
     // Copies within each playlist are listed by playlist. One playlist alone needs no heading
-    const isGrouped = workflow === 'duplicates' && options.scope === 'per' && scopePlaylists.length > 1;
+    const isGrouped = isDuplicates && options.scope === 'per' && scopePlaylists.length > 1;
     const playlistGroups = useMemo(
         () => (isGrouped ? groupByPlaylist(shownTracks, scopePlaylists) : null),
         [isGrouped, shownTracks, scopePlaylists]
     );
 
-    const duplicateStatus = workflow === 'duplicates' ? views.duplicateStatus : null;
+    const duplicateStatus = isDuplicates ? views.duplicateStatus : null;
+    const rows = useMemo(() => playlistGroups?.flatMap(group => group.tracks) ?? shownTracks, [playlistGroups, shownTracks]);
     const {
         isTicked, selected: selectedTracks, summarize: summarizeTicks, toggle: toggleTrack, toggleAll, untickAll, clear: clearTicks
-    } = useTicks({ shownTracks, duplicateStatus });
-    const duplicateOptions = workflow === 'duplicates' ? options : null;
+    } = useTicks({ shownTracks, rows, duplicateStatus });
+    const duplicateOptions = isDuplicates ? options : null;
     useEffect(clearTicks, [clearTicks, workflow, scopeIds, duplicateOptions, filters.arabicView]);
 
     const refresh = useCallback(() => loadLibrary({
@@ -317,6 +354,7 @@ function App() {
 
     // On phones the songs are far below the charts, so a tap on a chart also goes to them
     const toolbarRef = useRef(null);
+    const pageRef = useRef(null);
     const showSongs = () => toolbarRef.current.scrollIntoView({ behavior: 'smooth' });
     const filterFromChart = (changes) => {
         changeFilters(changes);
@@ -329,19 +367,15 @@ function App() {
     // =========================================================================
     // NAVIGATION
     // =========================================================================
-    // A random order is for the list it was made for
-    const endShuffle = () => setSortBy(prev => (isShuffle(prev) ? 'default' : prev));
-
-    const openWorkflow = (id, startFilters = {}) => {
+    const openWorkflow = (id, startFilters = {}, ids = scopeIds) => {
+        goTo(writeAddress(id, ids));
         setWorkflow(id);
-        endShuffle();
+        setScopeIds(ids);
+        setSortBy(withoutShuffle);
         setFilters({ ...NO_FILTERS, ...startFilters });
         window.scrollTo({ top: 0 });
     };
-    const openForEverything = (id, startFilters) => {
-        setScopeIds(WHOLE_LIBRARY);
-        openWorkflow(id, startFilters);
-    };
+    const openForEverything = (id, startFilters) => openWorkflow(id, startFilters, WHOLE_LIBRARY);
 
     const changeTopView = (view) => {
         // The ticked songs are not in view then
@@ -349,13 +383,18 @@ function App() {
         setTopChoice(view);
     };
 
-    const changeScope = (ids) => {
+    /** `isStep` is false for a change that Back does not have to undo by itself. */
+    const changeScope = (ids, { isStep = true } = {}) => {
         // The other tools do not show the chosen playlists
-        if (!usesScope) openWorkflow('songs');
+        if (!usesScope) {
+            openWorkflow('songs', {}, ids);
+            return;
+        }
         const isSame = ids.size === scopeIds.size && [...ids].every(id => scopeIds.has(id));
         if (isSame) return;
+        goTo(writeAddress(workflow, ids), { isReplacing: !isStep });
         setScopeIds(ids);
-        endShuffle();
+        setSortBy(withoutShuffle);
     };
 
     const openLink = async (text) => {
@@ -404,7 +443,7 @@ function App() {
     // Compare and Top songs show songs from elsewhere, so there is nothing to take them out of
     const canRemove = workflow !== 'compare' && workflow !== 'top50';
     // An extra copy is removed, not moved
-    const canMove = canRemove && workflow !== 'duplicates';
+    const canMove = canRemove && !isDuplicates;
 
     const nameNewPlaylist = () => {
         if (activeGenre) return activeGenre.playlistTitle;
@@ -444,7 +483,6 @@ function App() {
     });
 
     const openRemoveDialog = () => {
-        const isDuplicates = workflow === 'duplicates';
         const plan = planRemoval(selectedTracks, { canEdit, isPickedByCopy: isDuplicates });
         if (plan.length === 0) {
             showToast('Spotify does not let apps remove local files. Remove them in the Spotify app.', 6000);
@@ -536,6 +574,12 @@ function App() {
     // =========================================================================
     // SCREENS
     // =========================================================================
+    const isInLibrary = status !== 'restoring' && status !== 'signed-out' && !INFO_HASHES.includes(hash);
+    const pageName = isInLibrary && workflow !== 'home' ? findWorkflow(workflow).title : null;
+    useEffect(() => {
+        document.title = pageName ? `${pageName} - ${SITE_NAME}` : SITE_NAME;
+    }, [pageName]);
+
     const toastBox = toast && <Toast toast={toast} isBusy={isBusy} onUndo={actions.undo} />;
 
     if (status === 'restoring') {
@@ -621,6 +665,51 @@ function App() {
         onReplace: replaceOne
     };
 
+    const shownTicks = summarizeTicks(shownTracks);
+    // The ranking has its number in the title. Duplicates counts what can go, as the menu does
+    let count = topCount;
+    if (isDuplicates) count = shownTicks.targets.length;
+    else if (isSongPage && !(topView === 'songs' && shownTracks.length === top.items.length)) count = shownTracks.length;
+
+    let defaultSort = 'Playlist order';
+    if (workflow === 'top50') defaultSort = topView ? 'Ranking' : 'Last played';
+
+    const saveButton = (
+        <Button
+            // In Duplicates, the button for the ticked copies matters most
+            kind={isDuplicates ? 'quiet' : 'primary'}
+            icon={Plus}
+            disabled={isBusy || shownTracks.length === 0}
+            onClick={() => openSaveDialog(shownTracks, { isWholeList: true })}
+        >
+            {isPhone ? 'Save all' : 'Save to playlist'}
+        </Button>
+    );
+    const exportButton = (
+        <Button
+            icon={Download}
+            // A file with only the songs so far would look complete
+            disabled={isViewLoading || shownTracks.length === 0}
+            onClick={() => openExportDialog(shownTracks)}
+        >
+            Excel
+        </Button>
+    );
+    const toolOptions = {
+        arabic: (
+            <ArabicOptions
+                options={options}
+                corrections={countCorrections(corrections)}
+                onChange={changeOptions}
+                onForgetCorrections={() => {
+                    forgetCorrections();
+                    showToast('Your corrections are forgotten.');
+                }}
+            />
+        ),
+        duplicates: <DuplicateOptions options={options} onChange={changeOptions} />
+    }[workflow];
+
     const unavailableCount = (isLoadingSongs ? everySong : toFix).filter(item => isTrackUnplayableOrLocal(item) && !item.track.is_local).length;
     const homeTasks = [
         {
@@ -655,6 +744,10 @@ function App() {
 
     return (
         <div className={`app ${selectedTracks.length > 0 ? 'has-selection' : ''} ${previewTrack ? 'has-player' : ''}`}>
+            {/* With the keyboard, the menu is a long way to the page */}
+            <button type="button" className="button primary skip" onClick={() => (isSongPage ? toolbarRef : pageRef).current.focus()}>
+                {isSongPage ? 'Skip to the songs' : 'Skip to the page'}
+            </button>
             <Sidebar
                 openAt={isPhone ? openMenuAt : null}
                 onClose={closeMenu}
@@ -663,7 +756,8 @@ function App() {
                     playlists,
                     problems: store.problems,
                     smartIds: new Set(smart.rules.map(rule => rule.playlistId)),
-                    scopeIds: isWholeLibrary ? WHOLE_LIBRARY : scopeIds,
+                    // Only the tools that look at the chosen playlists show them as chosen
+                    scopeIds: usesScope ? shownScopeIds : NO_PLAYLISTS,
                     isRefreshing: status === 'loading',
                     onChangeScope: changeScope,
                     onRefresh: refresh
@@ -677,34 +771,17 @@ function App() {
                 }}
             />
 
-            <main className="page">
+            <main ref={pageRef} className="page" tabIndex={-1}>
                 <PageHeader
                     title={workflow === 'songs' && !isWholeLibrary ? scopeName : { home: 'Your library' }[workflow] ?? title}
-                    count={isSongPage && !(topView === 'songs' && shownTracks.length === top.items.length) ? shownTracks.length : topCount}
+                    count={count}
+                    unit={isDuplicates ? (count === 1 ? 'extra copy' : 'extra copies') : undefined}
                     scope={usesScope ? scopeName : null}
                     onChangeScope={isPhone ? () => setOpenMenuAt('playlists') : null}
                     text={!isPhone && usesScope && workflow !== 'songs' && !isWholeLibrary ? `In ${scopeName}. ${pageText}` : pageText}
+                    isImportant={isDuplicates && count > 0}
                 >
-                    {isSongPage && (
-                        <>
-                            <Button
-                                kind="primary"
-                                icon={Plus}
-                                disabled={isBusy || shownTracks.length === 0}
-                                onClick={() => openSaveDialog(shownTracks, { isWholeList: true })}
-                            >
-                                Save to playlist
-                            </Button>
-                            <Button
-                                icon={Download}
-                                // A file with only the songs so far would look complete
-                                disabled={isViewLoading || shownTracks.length === 0}
-                                onClick={() => openExportDialog(shownTracks)}
-                            >
-                                Excel
-                            </Button>
-                        </>
-                    )}
+                    {isSongPage && !isPhone && <>{saveButton}{exportButton}</>}
                     {workflow === 'home' && (
                         <>
                             <Button icon={Download} disabled={isViewLoading || everySong.length === 0} onClick={() => openExportDialog(everySong)}>
@@ -757,10 +834,7 @@ function App() {
                         isBusy={isBusy}
                         updatingId={updatingRuleId}
                         onUpdate={updateSmart}
-                        onOpen={playlist => {
-                            setScopeIds(new Set([playlist.id]));
-                            openWorkflow('songs');
-                        }}
+                        onOpen={playlist => openWorkflow('songs', {}, new Set([playlist.id]))}
                         onForget={(rule) => {
                             smart.remove(rule.id);
                             showToast(`"${rule.playlistName}" is a normal playlist again. Its songs stay.`, 5000);
@@ -771,6 +845,7 @@ function App() {
                     <ComparePanel
                         playlists={playlists}
                         compare={compare}
+                        targetName={playlistB?.name || 'the second playlist'}
                         resultCount={comparedTracks.length}
                         isLoading={isCompareLoading}
                         incomplete={[playlistA, playlistB].filter(p => p && store.problems[p.id]).map(p => `"${p.name}"`)}
@@ -845,35 +920,29 @@ function App() {
                         onOpenPlaylist={id => changeScope(new Set([id]))}
                         filters={filters}
                         onChangeFilters={filterFromChart}
+                        onShowSongs={showSongs}
                         replacementSearch={replacementSearch}
                         isBusy={isBusy}
                         isReplacing={actions.running === 'replace'}
                         onReplaceAll={replaceAll}
                     />
                 )}
-                {isArabicView && (
-                    <ArabicOptions
-                        options={options}
-                        corrections={countCorrections(corrections)}
-                        onChange={changeOptions}
-                        onForgetCorrections={() => {
-                            forgetCorrections();
-                            showToast('Your corrections are forgotten.');
-                        }}
-                    />
-                )}
-                {workflow === 'duplicates' && <DuplicateOptions options={options} onChange={changeOptions} />}
+                {!isPhone && toolOptions}
 
                 {isSongPage && (
                     <>
                         <SongToolbar
+                            key={workflow}
                             ref={toolbarRef}
+                            isPhone={isPhone}
                             filters={filters}
                             onChangeFilters={changeFilters}
                             genreName={activeGenre?.name}
                             arabicCounts={views.arabicCounts}
                             sortBy={sortBy}
                             onChangeSort={setSortBy}
+                            defaultSort={defaultSort}
+                            hasDates={workflow !== 'top50'}
                             hasPopularity={hasPopularity}
                             canShuffle={workflow === 'songs' && orderPlaylist !== null}
                             order={orderPlaylist && { label: orderLabel(), onSave: saveOrder }}
@@ -881,8 +950,10 @@ function App() {
                             isBusy={isBusy}
                             isReplacing={actions.running === 'replace'}
                             onReplaceAll={replaceAll}
-                            ticks={summarizeTicks(shownTracks)}
+                            ticks={shownTicks}
                             onToggleAll={() => toggleAll(shownTracks)}
+                            saveButton={isPhone && !isDuplicates && saveButton}
+                            more={<>{exportButton}{isDuplicates && saveButton}{toolOptions}</>}
                         />
                         {playlistGroups
                             ? <PlaylistGroups key={listKey} groups={playlistGroups} summarizeTicks={summarizeTicks} onToggleAll={toggleAll} {...listProps} />
@@ -939,7 +1010,7 @@ function App() {
                 <RemoveDialog
                     plan={dialog.plan}
                     lastCopies={dialog.lastCopies}
-                    needsChoice={workflow !== 'duplicates' && dialog.plan.filter(group => group.isEditable).length > 1}
+                    needsChoice={!isDuplicates && dialog.plan.filter(group => group.isEditable).length > 1}
                     isBusy={isBusy}
                     progressText={progressText}
                     onRemove={closeDialogAfter(actions.remove)}

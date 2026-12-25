@@ -1,6 +1,6 @@
 import { SKINS } from '../../client/src/config/skins.js';
 import { expect, inSkin, test } from '../support/app.js';
-import { songs } from '../support/fakeSpotify.js';
+import { song, songs } from '../support/fakeSpotify.js';
 import { NOSS, YELLOW, library } from '../support/library.js';
 
 const TOOLS = ['Home', 'All songs', 'Arabic songs', 'Duplicates', 'Unsorted', 'Smart playlists', 'Compare', 'Top songs', 'Insights'];
@@ -12,7 +12,7 @@ test('The tabs and the menu open every tool', async ({ app, page }) => {
     await tab(app, 'Arabic').click();
     await expect(app.heading).toHaveText('Arabic songs3');
     await tab(app, 'Duplicates').click();
-    await expect(app.heading).toHaveText('Duplicates2');
+    await expect(app.heading).toHaveText('Duplicates1 extra copy');
     const menu = page.getByRole('complementary', { name: 'Menu' });
     await expect(menu).toBeHidden();
     await app.openMenu();
@@ -53,6 +53,7 @@ test('Shuffle a playlist and save it with taps', async ({ app }) => {
     const mix = songs(20, 'Song', 'Adele');
     await app.start(library({ playlists: { Mix: mix } }));
     await app.choosePlaylist('Mix');
+    await app.openFilter();
     await app.button('Shuffle', { exact: true }).click();
     const shown = await app.titles.allTextContents();
     await app.button('Save this order').click();
@@ -78,7 +79,7 @@ test('Move and undo with taps', async ({ app }) => {
 test('A smart playlist, made and updated with taps', async ({ app }) => {
     await app.start(library());
     await tab(app, 'Arabic').click();
-    await app.button('Save to playlist').click();
+    await app.button('Save all').click();
     await app.dialog.getByRole('checkbox', { name: /Keep it up to date/ }).check();
     await app.dialog.getByRole('button', { name: 'Create playlist' }).click();
     await expect(app.toast).toContainText('Created "My Arabic songs"');
@@ -121,6 +122,151 @@ test('The last song can be reached above the bars at the bottom', async ({ app, 
     expect(bar.y + bar.height).toBeLessThanOrEqual((await tab(app, 'Home').boundingBox()).y);
 });
 
+test('Back closes the menu, and leads from tool to tool', async ({ app, page }) => {
+    await app.start(library());
+    await tab(app, 'Arabic').click();
+    await expect(app.heading).toContainText('Arabic songs');
+    await app.openMenu();
+    const menu = page.getByRole('complementary', { name: 'Menu' });
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    await expect(app.heading).toContainText('Arabic songs');
+
+    // A tool from the menu is one step, and so is a dialog
+    await app.go('Compare');
+    await app.openThemes();
+    await page.goBack();
+    await expect(app.dialog).toHaveCount(0);
+    await expect(app.heading).toContainText('Compare');
+    await app.openMenu();
+    await app.button('Close the menu').click();
+    await page.goBack();
+    await expect(app.heading).toContainText('Arabic songs');
+    await page.goBack();
+    await expect(app.heading).toHaveText('Your library');
+});
+
+test('Several playlists are chosen first and then shown with one button', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('All songs');
+    await app.openMenu();
+    await app.button('Choose several playlists').click();
+    await expect(page.getByText('Tick playlists to see them together.')).toBeVisible();
+    await expect(app.button('Show everything')).toBeVisible();
+    await app.playlistRow('Mix').click();
+    await app.playlistRow('Party').click();
+    await app.button('Show 2 playlists').click();
+    await expect(app.heading).toHaveText('Mix + Party5');
+
+    // Closing the menu forgets half a choice, and the next one is a single playlist again
+    await app.openMenu();
+    await app.button('Choose several playlists').click();
+    await app.playlistRow('Top hits').click();
+    await app.button('Close the menu').click();
+    await expect(app.heading).toHaveText('Mix + Party5');
+    await app.choosePlaylist('Party');
+    await expect(app.heading).toHaveText('Party2');
+});
+
+test('A tap on the number of playlists shows their names, and does not select the song', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('All songs');
+    const names = app.row('Yellow').getByRole('tooltip');
+    await page.getByText('+2', { exact: true }).tap();
+    await expect(names).toBeVisible();
+    await expect(names).toContainText('Mix');
+    await expect(app.selectionBar).toHaveCount(0);
+    await page.getByText('+2', { exact: true }).tap();
+    await expect(names).toBeHidden();
+    await expect(app.selectionBar).toHaveCount(0);
+});
+
+test('The date, the order and Excel wait behind one button, so that the songs are high on the page', async ({ app, page }) => {
+    await page.setViewportSize({ width: 412, height: 738 });
+    await app.start(library());
+    const limits = { 'All songs': 260, 'Arabic songs': 320, 'Duplicates': 420, 'Unsorted': 210, 'Compare': 500, 'Top songs': 440 };
+    for (const [tool, limit] of Object.entries(limits)) {
+        await app.go(tool);
+        const { y } = await page.locator('.song').first().boundingBox();
+        expect(y, tool).toBeLessThan(limit);
+    }
+    await app.go('All songs');
+    await expect(page.getByLabel('Sort songs')).toHaveCount(0);
+    await app.openFilter();
+    await app.choose('When songs were added', 'Added this year');
+    await app.choose('Sort songs', 'Sort: Title');
+    await expect(app.titles).toHaveText(['Ah W Noss', 'Kifak Inta']);
+    // What is behind the button shows when it is closed
+    await app.button('Filter (2)').click();
+    await expect(page.getByLabel('Sort songs')).toHaveCount(0);
+    await app.button('Filter (2)').click();
+    await app.button('Excel').click();
+    await expect(app.dialog).toContainText('Export 2 songs to Excel');
+});
+
+test('Insights has a button for each part of its long page', async ({ app, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await app.start(library({ liked: songs(40, 'Song', 'Adele') }));
+    await tab(app, 'Insights').click();
+    const parts = page.getByRole('navigation', { name: 'On this page' });
+    for (const [part, title] of [['Charts', 'Explore your songs'], ['Most played', /^What you play most/], ['Recaps', 'Monthly recaps']]) {
+        await parts.getByRole('button', { name: part }).click();
+        await expect(page.getByRole('heading', { name: title })).toBeInViewport();
+        await page.evaluate(() => window.scrollTo(0, 0));
+    }
+    await parts.getByRole('button', { name: 'Songs' }).click();
+    await expect(app.titles.first()).toBeInViewport();
+});
+
+test('A long title in Last played does not push the page out of the window', async ({ app, page }) => {
+    await app.start(library({ recent: [song('Bohemian Rhapsody - Remastered 2011 '.repeat(4), 'Queen')] }));
+    await tab(app, 'Insights').click();
+    await expect(page.getByRole('region', { name: 'Last played' })).toBeVisible();
+    await app.expectGoodLayout('Insights');
+});
+
+test('Duplicates says what to do with the ticked copies', async ({ app, page }) => {
+    await app.start(library());
+    await tab(app, 'Duplicates').click();
+    await expect(page.getByText('The extra copies are ticked for you. Check them, then choose Remove.')).toBeVisible();
+    await app.withSelection('Remove');
+    await app.dialog.getByRole('button', { name: /^Remove \d/ }).click();
+    await expect(app.count).toHaveText('0 extra copies');
+    await expect(page.getByText('The extra copies are ticked for you.')).toBeHidden();
+});
+
+test('All settings are in view after one tap', async ({ app, page }) => {
+    await app.start(library());
+    await app.openSettings();
+    for (const name of ['Open a playlist link', 'Backups', 'Theme', 'Log out']) {
+        await expect(app.button(name, { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    // The first Escape closes the settings, the second the menu
+    const menu = page.getByRole('complementary', { name: 'Menu' });
+    await page.keyboard.press('Escape');
+    await expect(app.button('Backups')).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+});
+
+for (const [width, height] of [[915, 412], [844, 390], [667, 375]]) {
+    test(`A phone on its side, ${width} by ${height}, has the phone layout and room for songs`, async ({ app, page }) => {
+        await page.setViewportSize({ width, height });
+        await app.start(library());
+        for (const tool of TOOLS) {
+            await app.go(tool);
+            await app.expectGoodLayout(tool);
+        }
+        await app.go('All songs');
+        await expect(page.getByRole('navigation', { name: 'Main tools' })).toBeVisible();
+        const first = await page.locator('.song').first().boundingBox();
+        const tabs = await page.getByRole('navigation', { name: 'Main tools' }).boundingBox();
+        expect(first.y + first.height).toBeLessThanOrEqual(tabs.y);
+    });
+}
+
 const LOOKS = [
     ['classic', 'light', 390],
     ['classic', 'dark', 390],
@@ -143,6 +289,9 @@ for (const [skin, colorScheme, width] of LOOKS) {
         }
         await app.openMenu();
         await app.expectGoodLayout('the menu');
+        await app.button('Choose several playlists').click();
+        await app.playlistRow('Mix').click();
+        await app.expectGoodLayout('a choice of several playlists');
         await page.keyboard.press('Escape');
         await app.choosePlaylist(/^A playlist with a name/);
         await app.expectGoodLayout('a long title');
@@ -161,9 +310,6 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await app.open(Object.assign(library(), { isLoggedIn: false }), inSkin(skin));
         await page.getByText('What do you store?').click();
         await app.expectGoodLayout('the login page');
-        await app.button('Support the project').click();
-        await app.expectGoodLayout('the coming soon pop-up');
-        await page.keyboard.press('Escape');
         await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' }).click();
         await expect(app.heading).toHaveText('Privacy policy');
         await app.expectGoodLayout('the privacy policy');
@@ -181,6 +327,7 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await page.setViewportSize({ width, height: 700 });
         await app.start(library(), inSkin(skin));
         await app.go('Duplicates');
+        await app.openFilter();
         await page.getByText('How duplicates are found').click();
         // The longest text a heading can have
         await app.boxesToKeep.first().click();
@@ -195,6 +342,7 @@ for (const [skin, colorScheme, width] of LOOKS) {
             await app.expectGoodLayout(`top ${view}`);
         }
         await app.choosePlaylist('Mix');
+        await app.openFilter();
         await app.button('Shuffle', { exact: true }).click();
         await app.expectGoodLayout('a shuffled playlist');
     });
@@ -208,10 +356,12 @@ for (const { id: skin } of SKINS) {
             // A tick box is as big as its row or label
             .filter(el => !(el.matches('input') && el.closest('.song, label')))
             .map(el => ({ name: el.getAttribute('aria-label') ?? el.textContent.trim(), box: el.getBoundingClientRect() }))
-            .filter(({ box }) => box.height < 40 || box.width < 40)
+            // A button on its way out of the window measures 39.99998
+            .filter(({ box }) => box.height < 39.9 || box.width < 39.9)
             .map(({ name, box }) => `${name}: ${Math.round(box.width)}x${Math.round(box.height)}`));
         for (const tool of TOOLS) {
             await app.go(tool);
+            if (await app.button('Filter', { exact: true }).isVisible()) await app.openFilter();
             if (tool === 'Duplicates') await page.getByText('How duplicates are found').click();
             expect(await small(), tool).toEqual([]);
             if (tool !== 'Top songs') continue;
@@ -220,7 +370,7 @@ for (const { id: skin } of SKINS) {
         }
         await app.go('Home');
         await page.locator('footer').getByRole('link', { name: 'Questions' }).click();
-        await expect(app.heading).toHaveText('Questions and contact');
+        await expect(app.heading).toHaveText('Questions');
         expect(await small(), 'the questions').toEqual([]);
         await app.expectGoodLayout('the questions');
         await page.getByRole('link', { name: 'Back to your library' }).click();
@@ -229,7 +379,7 @@ for (const { id: skin } of SKINS) {
         await app.button('Theme', { exact: true }).click();
         expect(await small(), 'the themes').toEqual([]);
         await page.keyboard.press('Escape');
-        await app.openMenu();
+        await app.openSettings();
         await app.button('Log out').click();
         await expect(app.button('Continue with Spotify')).toBeVisible();
         expect(await small(), 'the login page').toEqual([]);

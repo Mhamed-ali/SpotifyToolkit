@@ -147,11 +147,6 @@
         font-weight: 600;
     }
 
-    .segments [aria-pressed='true'] {
-        background: var(--mark);
-        box-shadow: none;
-    }
-
     .panel {
         border: 0;
         background: var(--surface);
@@ -431,13 +426,13 @@
         background: var(--stripes) 0 0 / 100% 19px no-repeat;
     }
 
-    @media (min-width: 861px) {
+    @media (min-width: 1025px), (min-width: 861px) and (min-height: 501px) {
         .song-groups {
             --song-edge: 18px;
         }
     }
 
-    @media (max-width: 860px) {
+    @media (max-width: 860px), (max-width: 1024px) and (max-height: 500px) {
         .facts.big {
             --fact-size: 23px;
         }

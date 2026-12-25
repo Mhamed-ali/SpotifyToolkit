@@ -16,7 +16,7 @@ import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
 import { findLastCopies, planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
-import { summarizeTicks } from '../src/services/tickSummary.js';
+import { findRange, summarizeTicks } from '../src/services/tickSummary.js';
 import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, groupByPlaylist, markArabic, mergeCopies } from '../src/services/trackViews.js';
 import { describeAgo, describeDate, extractReleaseYear, formatDuration, plural, toDay } from '../src/utils/formatters.js';
 import { pickImage } from '../src/utils/images.js';
@@ -449,4 +449,15 @@ test('Loading banner: the playlists, their songs, the genres, then nothing', () 
     assert.equal(last.detail, '5 of 10 artists');
     assert.ok(last.percent > second.percent);
     assert.equal(describeScan({ playlists, songs: all, progress: {}, genreProgress: null }), null);
+});
+
+test('Ticks: a range goes from one song to another, both ways, without the copies to keep', () => {
+    const rows = ['a', 'b', 'c', 'd'].map(_selectionKey => ({ _selectionKey }));
+    const range = (from, to, status = null) => findRange(rows, from, rows[to], status).map(row => row._selectionKey).join('');
+    assert.equal(range('b', 3), 'bcd');
+    assert.equal(range('d', 1), 'bcd');
+    assert.equal(range('a', 3, { a: 'REMOVE', b: 'KEEP', c: 'REMOVE', d: 'KEEP' }), 'acd');
+    // Without a first song on the screen, only the clicked one
+    assert.equal(range('gone', 2), 'c');
+    assert.equal(range(null, 2), 'c');
 });

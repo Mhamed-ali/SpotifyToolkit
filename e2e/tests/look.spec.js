@@ -116,6 +116,31 @@ test('Large covers are sharp on a sharp screen, and small ones stay small', asyn
     await expect(cover).toHaveAttribute('srcset', /64, .*300 2x$/);
 });
 
+test('The chosen one of a few options stands out in every theme', async ({ app, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await app.start(library());
+    await app.go('Compare');
+    for (const [skin, theme] of LOOKS) {
+        const contrast = await page.evaluate(([skinId, themeId]) => {
+            Object.assign(document.documentElement.dataset, { skin: skinId, theme: themeId });
+            const colorBehind = (el) => {
+                const color = getComputedStyle(el).backgroundColor;
+                return color === 'rgba(0, 0, 0, 0)' ? colorBehind(el.parentElement) : color;
+            };
+            const lightness = (el) => {
+                const [red, green, blue] = colorBehind(el).match(/[\d.]+/g).map(value => (
+                    value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4
+                ));
+                return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+            };
+            const segments = document.querySelector('main .segments');
+            const both = [segments.querySelector('[aria-pressed="true"]'), segments.querySelector('[aria-pressed="false"]')].map(lightness);
+            return Math.max(...both) / Math.min(...both);
+        }, [skin, theme]);
+        expect(contrast, `${skin}, ${theme}`).toBeGreaterThan(3);
+    }
+});
+
 const LOOKS = SKINS.flatMap(({ id }) => ['light', 'dark'].map(colorScheme => [id, colorScheme]));
 
 for (const [skin, colorScheme] of LOOKS) {
@@ -128,6 +153,10 @@ for (const [skin, colorScheme] of LOOKS) {
         }
         await app.choosePlaylist(/^A playlist with a name/);
         await app.expectGoodLayout('a long title');
+        await app.button('Choose several playlists').click();
+        await app.playlistRow('Mix').click();
+        await app.button('Fold the tools, for more playlists').click();
+        await app.expectGoodLayout('several playlists, and folded tools');
     });
 
     test(`Every chart in Insights fits and is readable in ${skin}, ${colorScheme}`, async ({ app, page }) => {
@@ -163,7 +192,7 @@ for (const [skin, colorScheme] of LOOKS) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await app.start(awkward(), inSkin(skin));
         await page.locator('footer').getByRole('link', { name: 'Questions' }).click();
-        await expect(app.heading).toHaveText('Questions and contact');
+        await expect(app.heading).toHaveText('Questions');
         await app.expectGoodLayout('the questions after the login');
         await page.getByRole('link', { name: 'Back to your library' }).click();
         await app.go('All songs');
@@ -188,18 +217,19 @@ for (const [skin, colorScheme] of LOOKS) {
         await app.button('Backups').click();
         await app.expectGoodLayout('the backups');
         await page.keyboard.press('Escape');
+        await app.openSettings();
+        await app.expectGoodLayout('the settings');
         await app.button('Open a playlist link').click();
         await app.expectGoodLayout('the link dialog');
         await page.keyboard.press('Escape');
+        await app.openSettings();
         await app.button('Theme', { exact: true }).click();
         await app.expectGoodLayout('the themes');
         await page.keyboard.press('Escape');
+        await app.openSettings();
         await app.button('Log out').click();
         await expect(app.button('Continue with Spotify')).toBeVisible();
         await app.expectGoodLayout('the login page');
-        await app.button('Support the project').click();
-        await app.expectGoodLayout('the coming soon pop-up');
-        await page.keyboard.press('Escape');
         await app.setContactKey('key-1');
         await page.reload();
         await page.getByText('What do you store?').click();

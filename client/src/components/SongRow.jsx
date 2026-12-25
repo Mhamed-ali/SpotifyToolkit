@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { ExternalLink, Play, Square } from 'lucide-react';
 import { formatDuration } from '../utils/formatters';
 import { isTrackUnplayableOrLocal } from '../services/analysis.utils';
@@ -14,11 +14,23 @@ function Tag({ kind = '', title, children }) {
 const searchLink = ({ name, artists = [] }) =>
     `https://open.spotify.com/search/${encodeURIComponent(`${name} ${artists[0]?.name ?? ''}`.trim())}/tracks`;
 
-/** The playlists a song is in: the first by name, the others on hover or focus. */
+/** The playlists a song is in: the first by name, the others on hover, focus or tap. A second tap hides them. */
 function PlaylistNames({ names }) {
+    const wasOpenRef = useRef(false);
     if (names.length <= 1) return <span className="song-playlists"><span className="ellipsis" dir="auto">{names[0]}</span></span>;
     return (
-        <span className="song-playlists has-more" tabIndex={0}>
+        <span
+            className="song-playlists has-more"
+            tabIndex={0}
+            onPointerDown={e => {
+                wasOpenRef.current = document.activeElement === e.currentTarget;
+            }}
+            onClick={e => {
+                // Looking at the names does not tick the song
+                e.stopPropagation();
+                if (wasOpenRef.current) e.currentTarget.blur();
+            }}
+        >
             <span className="ellipsis" dir="auto">{names[0]}</span>
             <span className="more">+{names.length - 1}</span>
             <span className="tooltip" role="tooltip">
@@ -73,7 +85,12 @@ const SongRow = memo(function SongRow({
         onPreview(isPlayingReplacement ? null : { id: replacement.track.id, name: replacement.track.name });
 
     return (
-        <li className={`song ${isTicked ? 'ticked' : ''}`} onClick={() => onToggle(item, !isTicked)}>
+        <li
+            className={`song ${isTicked ? 'ticked' : ''}`}
+            onClick={e => onToggle(item, !isTicked, { isRange: e.shiftKey })}
+            // Shift and click ticks a range of songs, and does not select their text
+            onMouseDown={e => e.shiftKey && e.preventDefault()}
+        >
             <input
                 type="checkbox"
                 checked={isTicked}

@@ -21,13 +21,13 @@ test('Logging in opens Home, and the address stays clean', async ({ app }) => {
     expect(new URL(app.page.url()).search).toBe('');
 });
 
-test('A tool chosen before the login opens after it', async ({ app }) => {
+test('A tool chosen before the login opens after it, and stays after a reload', async ({ app }) => {
     await app.open(signedOut());
     await app.button(/^Duplicates/).click();
     await comeBackFromSpotify(app);
-    await expect(app.heading).toHaveText('Duplicates2');
+    await expect(app.heading).toHaveText('Duplicates1 extra copy');
     await app.page.reload();
-    await expect(app.heading).toHaveText('Your library');
+    await expect(app.heading).toHaveText('Duplicates1 extra copy');
 });
 
 test('A playlist link given before the login opens after it', async ({ app }) => {

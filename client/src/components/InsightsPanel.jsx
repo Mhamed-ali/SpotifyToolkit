@@ -43,6 +43,19 @@ function UnavailableRow({ search, isFiltering, isBusy, isReplacing, onToggleFilt
     );
 }
 
+/** On phones the songs are some screens down, so the top has a button for each part of the page. */
+function PageParts({ hasRecaps, onShowSongs }) {
+    const showPart = (id) => () => document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+    return (
+        <nav className="page-parts phone-only" aria-label="On this page">
+            <Button onClick={showPart('charts')}>Charts</Button>
+            <Button onClick={showPart('most-played')}>Most played</Button>
+            {hasRecaps && <Button onClick={showPart('recaps')}>Recaps</Button>}
+            <Button onClick={onShowSongs}>Songs</Button>
+        </nav>
+    );
+}
+
 /**
  * The dashboard. `isMine(copy)` says which copies of songs the user added, and `isOnlyOfOthers` that the
  * chosen playlists all belong to other people. `tracks` are the songs of the chosen period and `allTracks`
@@ -51,7 +64,7 @@ function UnavailableRow({ search, isFiltering, isBusy, isReplacing, onToggleFilt
  * `{ playingId, onPreview }`.
  */
 function InsightsPanel({
-    tracks, allTracks, genres, countries, explorer, filters, onChangeFilters, top, last, player, onOpenTop, onOpenMonth, onSaveMonth,
+    tracks, allTracks, genres, countries, explorer, filters, onChangeFilters, onShowSongs, top, last, player, onOpenTop, onOpenMonth, onSaveMonth,
     showsPlaylists, isMine, isOnlyOfOthers, onOpenPlaylist, replacementSearch, isBusy, isReplacing, onReplaceAll
 }) {
     const { includeCollabs, added } = filters;
@@ -78,6 +91,7 @@ function InsightsPanel({
                 <SegmentedControl label="Period" options={PERIOD_OPTIONS} value={added} onChange={value => onChangeFilters({ added: value })} />
                 <p className="note">{isOnlyOfOthers ? period.text.replace('you added', 'that were added') : period.text}</p>
             </div>
+            <PageParts hasRecaps={allTracks.some(item => item._addedAtMs > 0)} onShowSongs={onShowSongs} />
             <MainNumbers
                 tracks={tracks}
                 allTracks={allTracks}

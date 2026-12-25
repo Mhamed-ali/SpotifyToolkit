@@ -27,9 +27,10 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-1.4 (External Playlist Link Loader):** Users shall be able to paste a playlist link in any form Spotify gives, a URI or an ID, before or after login. Anything else shall be refused with an explanation.
 - **FR-1.5 (Page Before the Login):** Below the login, the tools and the playlist link, visitors shall see what the toolkit does, how their songs stay safe, that they log in at Spotify, and answers to frequent questions. What it says about storage and safety shall match what the app does.
 - **FR-1.6 (Privacy Policy):** The address `/#privacy` shall say what the browser keeps, what the server sees, who else receives something, and how to delete it. A change to what is stored or sent shall change this page too.
-- **FR-1.7 (Contact Form):** Visitors shall be able to send a name, an email address and a message. The form shall say that a message was sent only after the mail service confirmed it. Otherwise it shall keep the text and say what happened. Without a key for the mail service, the form shall be off and say so.
-- **FR-1.8 (Not There Yet):** A link in the footer to something that does not exist yet shall open a "Coming soon" pop-up.
+- **FR-1.7 (Contact Form):** Visitors shall be able to send a name, an email address and a message. The form shall say that a message was sent only after the mail service confirmed it. Otherwise it shall keep the text and say what happened. Without a key for the mail service, neither the form nor its link shall be shown.
+- **FR-1.8 (Only What Exists):** The footer shall link only to pages that exist.
 - **FR-1.9 (After the Login):** Home shall end with the same footer. For people who are logged in, its links shall open the questions, the contact form and the privacy policy, with a way back to the library as they left it.
+- **FR-1.10 (Address and Back):** Every tool shall have an address of its own, with the chosen playlists in it, so that a reload, a bookmark and a new tab open what was open. After a login too. The Back button of the browser or phone shall close an open menu or dialog first, and then lead to the tool before.
 
 ---
 
@@ -38,22 +39,24 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - `Everything`: all songs across `♥ Liked Songs` and all user playlists, each of them once.
   - `♥ Liked Songs`: virtual playlist (`LIKED_SONGS`) backed by `/v1/me/tracks`.
   - All user-owned and followed playlists with real-time search filtering.
-- **FR-2.2 (Multi-Select Scope Mode):** Users shall be able to choose several playlists in the menu to combine any arbitrary subset of playlists into a single analysis scope.
+- **FR-2.2 (Multi-Select Scope Mode):** Users shall be able to choose several playlists in the menu to combine any arbitrary subset of playlists into a single analysis scope. On phones, where the menu covers the songs, they shall tick the playlists first and then show them with one button.
 - **FR-2.2a (Playlist Button on Phones):** On phones, where the menu is hidden, every tool that looks at the chosen playlists shall have a button under its title that looks like the other controls and names them, such as `Playlist: Everything`. It opens the menu at the playlists.
+- **FR-2.2b (Room for Playlists):** On computers the tools in the menu can be folded, which the browser shall remember. In a window too low for both lists they shall start folded. A tool that does not look at the chosen playlists shall show them dimmed and none of them as chosen; choosing one there opens its songs.
 - **FR-2.3 (Progressive Loading):** Playlists shall load one after another while the list fills, then the artist genres in batches of `50`. A bar shall show what is loading and how far it is.
-- **FR-2.4 (Source Playlist Attribution & Hover Popover):** Each song shall display its primary source playlist and a `+N` badge (e.g., `Liked Songs +3`). Hovering over the badge shall display a rich popover listing every playlist containing that track.
+- **FR-2.4 (Source Playlist Attribution & Hover Popover):** Each song shall display its primary source playlist and a `+N` badge (e.g., `Liked Songs +3`). Hovering over the badge, or tapping it on a phone, shall display a rich popover listing every playlist containing that track. That tap shall not select the song.
 
 - **FR-2.5 (Honest Counts):** When Spotify does not return all songs of a playlist, the app shall name the playlist, say how many are missing, and offer to try again. It shall not compare such a playlist, or save its order.
 - **FR-2.6 (Refresh):** Users shall be able to load their library again without logging out.
 - **FR-2.7 (Fast Return):** On the next visit the app shall load only the playlists that changed, and show the others from the browser. It shall keep songs for at most a week, and remove them when the user logs out.
 - **FR-2.8 (Open in Spotify):** Each song in a list shall have a link that opens it in Spotify, in a new tab, without selecting the song. A local file has no page there, so it gets no link.
+- **FR-2.9 (Finding and Selecting):** While the songs scroll, the search, the filters and "Select all" shall stay in view on computers. Shift and click shall select all songs between two clicks, in Duplicates only the extra copies.
 
 ---
 
 ### FR-3: Workflow 1 — 🌙 Arabic Track Extractor (`arabic`)
 - **FR-3.1 (Detection):** `ArabicDetector.js` shall classify tracks by Arabic script, Arabic words in Latin letters, known artists, and Spotify's artist genres, matched by whole words. Persian, Urdu and Kurdish titles shall not count as Arabic script. Words and names that other languages use too shall need a second sign or a genre that fits.
 - **FR-3.2 (Strict Arabic Extraction Toggle):** When enabled, detection shall ignore artist name script and Spotify artist genres, relying strictly on Track Title or explicitly curated Arabic artists so purely English songs by Arabic artists are excluded.
-- **FR-3.3 (Counts):** The menu shall always show the counts for the whole library, and the title of a tool the count for the chosen playlists.
+- **FR-3.3 (Counts):** The menu shall always show the counts for the whole library, and the title of a tool the count for the chosen playlists. In Duplicates both shall count the extra copies, and the title shall say so.
 - **FR-3.4 (Accurate Empty-Playlist State):** When a selected playlist finishes loading with `0` Arabic matches, the workspace shall say so and name the playlist, and **Not Arabic** shall show the number of songs that were looked at.
 - **FR-3.5 (Corrections):** Users shall be able to see the songs that were left out, and mark a song, or everything by its artist, as Arabic or not. The browser shall remember this per user, and it shall win over the detection.
 
@@ -82,7 +85,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - **Missing from second (`A − B`):** Tracks in A missing from B.
   - **In both (`A ∩ B`):** Tracks present in both A and B.
   - **Combined (`A ∪ B`):** Deduplicated union of A and B.
-- **FR-5.2 (1-Click Sync & Export):** Users shall be able to push selected `A − B` tracks directly into Playlist B (if editable) or save any comparison result to a new or existing playlist. Liked Songs can be the target too.
+- **FR-5.2 (1-Click Sync & Export):** Users shall be able to push selected `A − B` tracks directly into Playlist B (if editable) or save any comparison result to a new or existing playlist. Liked Songs can be the target too. The button shall say how many songs go to which playlist.
 
 ---
 
@@ -94,6 +97,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - `Recently Played` (Last 50 played tracks with playback timestamps)
 - **FR-6.2 (Artists, Genres and Arrows):** The title and text shall say that these are the songs the user played most. Users shall see their top 50 artists, with how many of their songs they have, and their top genres. Songs, artists and genres shall show how many places they moved since the last visit on an earlier day.
 - **FR-6.3 (1-Click Top 50 Playlist Snapshot):** Users shall be able to save any Top 50 or Recently Played view to a new or existing playlist.
+- **FR-6.4 (Its Own Order):** The list shall start in the order of the ranking, or of when songs were played. It shall not offer the date a song was added, which Spotify does not give here.
 
 ---
 
@@ -152,6 +156,6 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **NFR-3 (Rate-Limit Resilience):** All Spotify API calls in `spotify.service.js` shall automatically respect `429 Too Many Requests` (`Retry-After` / exponential backoff) and retry reads up to `3` times after a network failure or server error. A request that may have added songs shall not be sent again before the playlist is checked. Every request shall have a time limit.
 - **NFR-4 (Security & Log Redaction):** Neither the Express backend nor the client logger shall ever log raw OAuth tokens (`Bearer ...`, `access_token=...`, `refresh_token=...`); all sensitive tokens are automatically redacted as `[REDACTED]`.
 - **NFR-5 (Production VM Stability):** The Oracle Cloud Ubuntu VM (`152.67.91.217` / `https://toolify.ddns.net`) shall maintain a persistent `2 GB` `/swapfile`, serve static frontend assets directly via Nginx (`Option A`), and run the Express OAuth server under PM2 (`spotify-toolkit` on `127.0.0.1:8888`).
-- **NFR-6 (Phones):** Every screen shall fit a width of `330` px without sideways scrolling, buttons shall be at least `40` px high, fields shall not make iPhones zoom in, and the actions for ticked songs shall stay in reach while scrolling.
-- **NFR-7 (Readable for everyone):** Text shall have enough contrast in every theme, light and dark, every control shall have a name for screen readers and work with the keyboard, and movement shall stop when the device asks for less motion.
+- **NFR-6 (Every Size of Screen):** Every screen shall fit a width of `330` px without sideways scrolling, buttons shall be at least `40` px high, fields shall not make iPhones zoom in, and the actions for ticked songs shall stay in reach while scrolling. On phones the first song shall be in view when a list opens, also when the phone is on its side, so date, order and export wait behind a **Filter** button. On big screens the page shall use the width, up to `2000` px.
+- **NFR-7 (Readable for everyone):** Text shall have enough contrast in every theme, light and dark, every control shall have a name for screen readers and work with the keyboard, the keyboard shall be able to skip the menu, and movement shall stop when the device asks for less motion.
 - **NFR-8 (Tests):** Every feature shall have automated tests: its logic in `client/tests` or `server/tests`, and what the user does and sees in `e2e/tests`.

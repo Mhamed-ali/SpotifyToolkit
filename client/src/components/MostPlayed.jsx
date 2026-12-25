@@ -37,7 +37,7 @@ function MostPlayed({ top, period, playingId, onPreview, onOpenAll }) {
     else if (!top.needsLogin && songs.length === 0) message = 'Spotify has no list for this period yet.';
 
     return (
-        <section className="panel" aria-label="What you play most">
+        <section id="most-played" className="panel" aria-label="What you play most">
             <div className="panel-head">
                 <h2>What you play most, {range}</h2>
                 {songs.length > 0 && <Button kind="quiet" onClick={onOpenAll}>See all {top.items.length}</Button>}

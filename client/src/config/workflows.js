@@ -37,9 +37,9 @@ export const goToSpotifyLogin = (start = {}) => {
     window.location.href = '/login';
 };
 
-/** Reads and forgets what goToSpotifyLogin remembered. */
+/** Reads and forgets what goToSpotifyLogin remembered. Both can be null. */
 export const takeStart = () => {
-    const workflow = findWorkflow(localStorage.getItem(START_WORKFLOW_KEY))?.id ?? 'home';
+    const workflow = findWorkflow(localStorage.getItem(START_WORKFLOW_KEY))?.id ?? null;
     const link = localStorage.getItem(START_LINK_KEY);
     saveStart({});
     return { link, workflow };

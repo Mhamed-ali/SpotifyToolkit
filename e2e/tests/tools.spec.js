@@ -10,7 +10,7 @@ test('Home counts the library and opens the right tool for each problem', async 
     await expect(tasks.getByRole('listitem')).toHaveText([/^1extra copy/, /^1song that no longer plays/, /^1liked song in no playlist/]);
 
     await tasks.getByRole('button', { name: 'Review' }).click();
-    await expect(app.heading).toHaveText('Duplicates2');
+    await expect(app.heading).toHaveText('Duplicates1 extra copy');
     await app.go('Home');
     await tasks.getByRole('button', { name: 'Replace' }).click();
     await expect(app.heading).toHaveText('Insights1');
@@ -39,7 +39,7 @@ test('Home says so when there is nothing to do, also for an empty library', asyn
     await expect(app.page.getByText('0 songs in 0 playlists')).toBeVisible();
     for (const tool of ['All songs', 'Arabic songs', 'Duplicates', 'Unsorted', 'Compare', 'Insights']) {
         await app.go(tool);
-        await expect(app.count).toHaveText('0');
+        await expect(app.count).toHaveText(tool === 'Duplicates' ? '0 extra copies' : '0');
     }
 });
 
@@ -141,13 +141,13 @@ test('Duplicates: the options decide what counts as a copy', async ({ app }) => 
 
     await app.page.getByText('How duplicates are found').click();
     await app.button('Same track').click();
-    await expect(app.count).toHaveText('0');
+    await expect(app.count).toHaveText('0 extra copies');
     await app.button('Across playlists').click();
     await expect(app.titles).toHaveText(['Yellow', 'Yellow', 'Yellow']);
     await app.button('Same song').click();
-    await expect(app.count).toHaveText('4');
+    await expect(app.count).toHaveText('3 extra copies');
     await app.page.getByLabel('Seconds that the length may differ').fill('0');
-    await expect(app.count).toHaveText('3');
+    await expect(app.count).toHaveText('2 extra copies');
 });
 
 test('Duplicates: copies in each playlist are listed by playlist, and a playlist can be closed', async ({ app, page }) => {
@@ -281,7 +281,7 @@ test('Duplicates: remasters can be kept, and the original release can stay', asy
     await app.start(library({ liked: [], playlists: { Mix: [remaster, reissue, first] } }));
     await app.go('Duplicates');
     const kept = page.getByRole('listitem').filter({ hasText: /Keep/ });
-    await expect(app.count).toHaveText('3');
+    await expect(app.count).toHaveText('2 extra copies');
     await expect(kept).toContainText('Yellow - 2011 Remaster');
 
     await page.getByText('How duplicates are found').click();
@@ -325,14 +325,14 @@ test('Compare: missing, shared and combined, and adding what is missing', async 
     await expect(app.count).toHaveText('5');
 
     await app.button('Missing from second').click();
-    await app.button('Add 3 songs to the second').click();
+    await app.button('Add 3 songs to Party').click();
     await expect(status).toHaveText('0 songs from the first playlist, not in the second.');
     expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss', 'Nour El Ain', 'Yellow', 'Kifak Inta']);
     await app.undo();
     expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
 
     await app.choose('Second playlist', 'Top hits (2)');
-    await expect(app.button(/^Add \d+ songs? to the second/)).toBeDisabled();
+    await expect(app.button(/^Add \d+ songs? to Top hits/)).toBeDisabled();
     await app.choose('Second playlist', 'Liked Songs (4)');
     await expect(status).toHaveText('Choose two different playlists.');
 });
@@ -344,7 +344,13 @@ test('Top songs: every period, and a way to approve when Spotify asks for it', a
     await expect(app.heading).toHaveText('Your top 2 songs');
     await expect(app.page.getByText('The songs you played most in the last 4 weeks.')).toBeVisible();
     await expect(app.row('Yellow')).toContainText('#2');
+    // Nobody added these songs, so there is nothing to choose or sort by
+    await expect(app.page.getByLabel('When songs were added')).toHaveCount(0);
+    const orders = app.page.getByLabel('Sort songs').getByRole('option');
+    await expect(orders.first()).toHaveText('Sort: Ranking');
+    await expect(orders.filter({ hasText: 'added' })).toHaveCount(0);
     await app.button('Recently played').click();
+    await expect(orders.first()).toHaveText('Sort: Last played');
     await expect(app.titles).toHaveText(['Levitating']);
     await expect(app.row('Levitating')).not.toContainText('#');
     await expect(app.button('Artists', { exact: true })).toHaveCount(0);
@@ -518,6 +524,7 @@ test('Insights: unavailable songs are there in every period, and so is a failed 
     spotify.intercept = refuse;
     await page.reload();
     await app.settled();
+    await app.go('Home');
     await expect(page.getByText('2songs that no longer play')).toBeVisible();
     await expect(notice).toHaveCount(0);
 });

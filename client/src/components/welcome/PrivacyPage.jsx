@@ -24,7 +24,7 @@ function PrivacyPage({ backText }) {
 
             <h2>What the server sees</h2>
             <p>
-                The server handles the login. It uses the cookie to ask Spotify for access, passes that on to your browser, and keeps no copy. It never receives your songs or playlists. Like most web servers, it writes a technical log of the requests it gets, with the time, the address of the page, your IP address and the type of browser.
+                The server handles the login. It uses the cookie to ask Spotify for access, passes that on to your browser, and keeps no copy. It never receives your songs or playlists. Like most web servers, it writes a technical log of the requests it gets, with the time, the address of the page, your IP address and the type of browser. The part of the address after #, which names the open tool and playlists, stays in your browser.
             </p>
 
             <h2>What others receive</h2>

@@ -26,8 +26,10 @@ const remembered = (page) => page.evaluate(() => new Promise((resolve, reject) =
     };
 }));
 
+/** A new visit, which starts on Home. */
 const openAgain = async (page) => {
     await remembered(page);
+    await page.evaluate(() => window.history.replaceState({}, '', '/'));
     await page.reload();
 };
 

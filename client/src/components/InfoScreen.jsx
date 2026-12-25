@@ -1,4 +1,5 @@
 import { useScrollToHash } from '../hooks/useHash';
+import { readContactKey } from '../services/contact.service';
 import ContactForm from './welcome/ContactForm';
 import InfoPage from './welcome/InfoPage';
 import PrivacyPage from './welcome/PrivacyPage';
@@ -13,7 +14,7 @@ function InfoScreen({ hash }) {
     return (
         <div className="welcome">
             {hash === '#privacy' ? <PrivacyPage backText={BACK_TEXT} /> : (
-                <InfoPage title="Questions and contact" backText={BACK_TEXT}>
+                <InfoPage title={readContactKey() ? 'Questions and contact' : 'Questions'} backText={BACK_TEXT}>
                     <Questions />
                     <ContactForm />
                 </InfoPage>
