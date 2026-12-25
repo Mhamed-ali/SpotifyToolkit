@@ -225,13 +225,11 @@ test.describe('Changes that stop halfway', () => {
         await expect(app.toast).toContainText('Removed 1 song');
         refuse(app, 'PUT');
         await app.toast.getByRole('button', { name: 'Undo' }).click();
-        await expect(app.toast).toContainText('The songs are back, but maybe not in their earlier order in "Party". Undo again from Backups to finish.');
+        await expect(app.toast).toContainText('The songs are back, but maybe not in their earlier order in "Party". Choose Undo to try again, or find this change in Backups.');
         expect(app.spotify.names('Party')).toEqual(['Ah W Noss', 'Hello']);
         allowAll(app);
-        await app.openSettings();
-        await app.button('Backups').click();
-        await app.dialog.getByRole('listitem').filter({ hasText: 'Remove' }).getByRole('button', { name: 'Undo' }).click();
-        await expect(app.toast).toContainText('Undone.');
+        // The newest backup is of the undo itself, which would take the song out again
+        await app.undo();
         expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
     });
 
@@ -242,7 +240,8 @@ test.describe('Changes that stop halfway', () => {
         await expect(app.toast).toContainText('Removed 1 song');
         refuse(app, 'POST');
         await app.toast.getByRole('button', { name: 'Undo' }).click();
-        await expect(app.toast).toContainText('1 song could not be put back in "Party". Try again from Backups.', PATIENT);
+        await expect(app.toast).toContainText('1 song could not be put back in "Party". Choose Undo to try again, or find this change in Backups.', PATIENT);
+        await expect(app.toast.getByRole('button', { name: 'Undo' })).toBeEnabled();
         allowAll(app);
         await app.openSettings();
         await app.button('Backups').click();
@@ -529,4 +528,21 @@ test.describe('Less used buttons', () => {
         await app.dialog.getByRole('button', { name: 'Cancel' }).click();
         await expect(app.dialog).toHaveCount(0);
     });
+});
+
+test('A move to a new playlist that fails says that the new playlist is empty', async ({ app, page }) => {
+    await app.start(library());
+    await app.choosePlaylist('Party');
+    await app.tick('Hello');
+    await app.withSelection('Move');
+    await app.dialog.getByRole('button', { name: 'New playlist' }).click();
+    await app.dialog.getByLabel('Name').fill('Fresh');
+    await breakStorage(page);
+    await app.dialog.getByRole('button', { name: /^Move \d/ }).click();
+    await expect(app.toast).toHaveText(
+        'Nothing was moved: A backup could not be saved in this browser. The new playlist "Fresh" is empty, so you can delete it in Spotify.'
+    );
+    expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
+    await expect(app.playlistRow('Fresh')).toBeVisible();
+    await expect(app.dialog).toHaveCount(0);
 });

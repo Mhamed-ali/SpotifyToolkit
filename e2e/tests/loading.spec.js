@@ -1,8 +1,9 @@
 import { expect, test } from '../support/app.js';
 import { songs } from '../support/fakeSpotify.js';
-import { HELLO, YELLOW, library } from '../support/library.js';
+import { HELLO, KIFAK, NOUR, YELLOW, library } from '../support/library.js';
 
 const FORBIDDEN = [403, { error: { status: 403, message: 'Forbidden' } }];
+const REFUSED = [400, { error: { status: 400, message: 'Bad request' } }];
 const BROKEN = [500, { error: { status: 500, message: 'Server error' } }];
 
 test('While songs load, the app says what it is doing and can already be used', async ({ app }) => {
@@ -80,4 +81,63 @@ test('A short failure of Spotify is tried again without the user noticing', asyn
     await app.start(spotify);
     await expect(app.page.getByText('7 songs in 3 playlists')).toBeVisible();
     await expect(app.button('Try again')).toHaveCount(0);
+});
+
+test('Unsorted warns that songs may be in a playlist that did not load', async ({ app }) => {
+    const spotify = library({ liked: [HELLO, KIFAK], playlists: { Party: [HELLO] } });
+    spotify.intercept = (method, path) => (path === `/playlists/${spotify.playlist('Party').id}/items` ? REFUSED : null);
+    await app.start(spotify);
+    await expect(app.page.getByText('"Party" is incomplete, so the counts below may be wrong.')).toBeVisible();
+    await app.go('Unsorted');
+    await expect(app.page.getByText('"Party" is incomplete, so some of these songs may already be in it.')).toBeVisible();
+    spotify.intercept = () => null;
+    await app.button('Try again').click();
+    await expect(app.titles).toHaveText(['Kifak Inta']);
+});
+
+test('Without the profile, the app says why nothing can be changed, and loads it again', async ({ app }) => {
+    const spotify = library();
+    spotify.intercept = (method, path) => (path === '/me' ? REFUSED : null);
+    await app.start(spotify);
+    await expect(app.page.getByText('Your profile could not be loaded')).toBeVisible();
+    await expect(app.page.getByText('Some playlists may be missing')).toHaveCount(0);
+    spotify.intercept = () => null;
+    await app.button('Try again').click();
+    await expect(app.page.getByText('Your profile could not be loaded')).toHaveCount(0);
+    await app.choosePlaylist('Party');
+    await app.remove('Hello');
+    await expect(app.toast).toContainText('Removed 1 song');
+});
+
+test('Liked Songs that did not load completely stay marked after removing one', async ({ app }) => {
+    const spotify = library({ liked: songs(150, 'Liked', 'Adele'), playlists: { Mix: [NOUR] } });
+    spotify.intercept = (method, path, query) => (path === '/me/tracks' && Number(query.get('offset')) === 50 ? REFUSED : null);
+    await app.start(spotify);
+    await app.choosePlaylist('Liked Songs');
+    await expect(app.page.getByText(/"Liked Songs" is incomplete/)).toBeVisible();
+    await app.remove('Liked 1');
+    await expect(app.toast).toContainText('Removed 1 song');
+    await app.settled();
+    await expect(app.page.getByText(/"Liked Songs" is incomplete/)).toBeVisible();
+});
+
+test('A list that is still loading cannot be saved as if it were complete', async ({ app }) => {
+    const spotify = library();
+    let finish;
+    const paused = new Promise(resolve => { finish = resolve; });
+    spotify.intercept = (method, path) => (path === `/playlists/${spotify.playlist('Party').id}/items` ? paused : null);
+    await app.open(spotify);
+    await expect(app.page.getByText('Loading Party')).toBeVisible();
+    await app.page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('button', { name: 'All songs' }).click();
+    await expect(app.titles.first()).toBeVisible();
+    await expect(app.button('Excel')).toBeDisabled();
+    await expect(app.button('Save to playlist')).toBeDisabled();
+    await app.page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('button', { name: 'Insights' }).click();
+    await expect(app.button(/^Save .* as a playlist$/).first()).toBeDisabled();
+    await app.explore('Decade');
+    await app.button(/^2000s/).first().click();
+    await expect(app.button('Save as playlist')).toBeDisabled();
+    finish();
+    await app.settled();
+    for (const name of ['Save to playlist', 'Save as playlist', /^Save .* as a playlist$/]) await expect(app.button(name).first()).toBeEnabled();
 });

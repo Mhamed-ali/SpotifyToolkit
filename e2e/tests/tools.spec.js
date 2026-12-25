@@ -893,3 +893,33 @@ test('A library of thousands of songs loads, and shows its list in parts', async
     await app.button('Select all').click();
     await expect(app.page.getByTestId('selected')).toHaveText('2,400 of 2,400 selected');
 });
+
+test('Compare notices that a chosen playlist is gone', async ({ app }) => {
+    const spotify = library({ liked: [], playlists: { One: [HELLO], Two: [NOUR], Three: [YELLOW] } });
+    await app.start(spotify);
+    await app.go('Compare');
+    await app.choose('Second playlist', 'Three (1)');
+    await expect(app.page.getByTestId('compare-status')).toHaveText('1 song from the first playlist, not in the second.');
+    spotify.playlists = spotify.playlists.filter(p => p.name !== 'One');
+    await app.go('Home');
+    await app.button('Refresh').click();
+    await app.settled();
+    await app.go('Compare');
+    // The other one stays
+    await expect(app.page.getByLabel('First playlist')).toHaveValue(spotify.playlist('Two').id);
+    await expect(app.page.getByLabel('Second playlist')).toHaveValue(spotify.playlist('Three').id);
+    await expect(app.page.getByTestId('compare-status')).toHaveText('1 song from the first playlist, not in the second.');
+});
+
+test('Corrections made in another tab are kept', async ({ app, page }) => {
+    await app.start(library());
+    // What another tab saves while this one is open
+    await page.evaluate(id => localStorage.setItem('toolkit_arabic_corrections_me', JSON.stringify({ tracks: { [id]: false }, artists: {} })), KIFAK.id);
+    await app.go('Arabic songs');
+    await app.tick('Nour El Ain');
+    await app.withSelection('Not Arabic');
+    await app.dialog.getByRole('button', { name: 'Remember' }).click();
+    await expect(app.titles.filter({ hasText: 'Nour El Ain' })).toHaveCount(0);
+    const { tracks } = await page.evaluate(() => JSON.parse(localStorage.getItem('toolkit_arabic_corrections_me')));
+    expect(tracks).toEqual({ [KIFAK.id]: false, [NOUR.id]: false });
+});

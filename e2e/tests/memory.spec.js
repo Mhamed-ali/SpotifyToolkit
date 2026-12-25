@@ -2,6 +2,8 @@ import { expect, test } from '../support/app.js';
 import { song, songs } from '../support/fakeSpotify.js';
 import { HELLO, LEVITATING, NOSS, YELLOW, library } from '../support/library.js';
 
+const later = (ms, value = null) => new Promise(resolve => { setTimeout(() => resolve(value), ms); });
+
 /** What the app reads from Spotify while `visit` runs, without the requests that every visit needs. */
 const songRequests = async (app, visit) => {
     app.spotify.requests = [];
@@ -153,4 +155,50 @@ test('A browser that cannot remember songs loads them every time', async ({ app,
     await expect(page.getByText('5 songs in 1 playlist')).toBeVisible();
     expect(await songRequests(app, () => page.reload())).toEqual([...LIKED, 'Mix', 'GET /artists']);
     await expect(page.getByText('5 songs in 1 playlist')).toBeVisible();
+});
+
+test('Logging out while genres load leaves no artists in the browser', async ({ app, page }) => {
+    const artists = Array.from({ length: 600 }, (_, i) => song(`Song ${i}`, `Artist ${i}`));
+    const spotify = library({ liked: artists, playlists: { Mix: [HELLO] } });
+    let groups = 0;
+    spotify.intercept = (method, path) => (path === '/artists' && ++groups > 5 ? later(1200) : null);
+    await app.open(spotify);
+    await expect(page.getByText('Looking up genres')).toBeVisible();
+    await expect.poll(() => groups).toBeGreaterThan(5);
+    await app.openSettings();
+    await app.button('Log out').click();
+    await expect(app.button('Continue with Spotify')).toBeVisible();
+    await page.waitForTimeout(2500);
+    expect(await remembered(page)).toBe(0);
+});
+
+test('Logging out while the app asks which songs play leaves nothing in the browser', async ({ app, page }) => {
+    const doubtful = song('Maybe', 'Adele', { is_playable: undefined, available_markets: [] });
+    const spotify = library({ playlists: { Mix: [doubtful] } });
+    let isAsked = false;
+    spotify.intercept = async (method, path) => {
+        if (path !== '/tracks') return null;
+        isAsked = true;
+        await later(800);
+        return [200, { tracks: [{ ...doubtful, is_playable: true }] }];
+    };
+    await app.open(spotify);
+    await expect.poll(() => isAsked).toBe(true);
+    await app.openSettings();
+    await app.button('Log out').click();
+    await expect(app.button('Continue with Spotify')).toBeVisible();
+    await page.waitForTimeout(1200);
+    expect(await remembered(page)).toBe(0);
+});
+
+test('Refresh asks again which songs still play', async ({ app }) => {
+    const doubtful = song('Maybe', 'Adele', { is_playable: undefined, available_markets: [] });
+    const spotify = library({ playlists: { Mix: [doubtful] } });
+    let isPlayable = true;
+    spotify.intercept = (method, path) => (path === '/tracks' ? [200, { tracks: [{ ...doubtful, is_playable: isPlayable }] }] : null);
+    await app.start(spotify);
+    isPlayable = false;
+    await app.button('Refresh').click();
+    await app.choosePlaylist('Mix');
+    await expect(app.row('Maybe')).toContainText('Unavailable');
 });

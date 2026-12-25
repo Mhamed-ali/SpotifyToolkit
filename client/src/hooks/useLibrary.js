@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { endLoginSession, onSessionEnded, removeStoredTokens, requestAccessToken } from '../services/auth.service';
 import { explainError } from '../services/playlistChanges';
 import { createClientLogger } from '../utils/logger';
@@ -24,17 +24,22 @@ const EMPTY = { profile: null, playlists: [], likedCount: 0, isForbidden: false,
 export const useLibrary = ({ provider, showToast }) => {
     const [status, setStatus] = useState('restoring');
     const [library, setLibrary] = useState(EMPTY);
+    // What `load` is busy with. An answer that arrives after a logout or a newer request is ignored
+    const loadRef = useRef(null);
 
     const signOutLocally = useCallback(() => {
+        loadRef.current = null;
         setStatus('signed-out');
         setLibrary(EMPTY);
     }, []);
 
     /**
      * Loads the profile and playlists. `openLink` is a playlist to show although it is not in the
-     * user's library. `onLoaded(library, linkedPlaylist)` runs just before the new library is shown.
+     * user's library. `onLoaded({ linked })` runs just before the new library is shown, with that playlist.
      */
     const load = useCallback(async ({ openLink = null, onLoaded } = {}) => {
+        const id = Symbol('load');
+        loadRef.current = id;
         setStatus('loading');
         const settle = (request) => request.then(value => ({ value }), error => ({ error }));
         const [profile, playlists, liked, linked] = await Promise.all([
@@ -43,6 +48,7 @@ export const useLibrary = ({ provider, showToast }) => {
             settle(provider.fetchSavedTracks(0, 1)),
             openLink ? settle(provider.fetchPlaylist(openLink)) : {}
         ]);
+        if (loadRef.current !== id) return;
         const errors = [profile.error, playlists.error, liked.error].filter(Boolean);
         errors.forEach(error => logger.warn('Part of the library could not be loaded', error));
 
@@ -76,11 +82,7 @@ export const useLibrary = ({ provider, showToast }) => {
                 isPartial: Boolean(playlists.error || liked.error || playlists.value?.isPartial)
             };
         });
-        onLoaded?.({
-            playlists: playlists.value?.items || [],
-            likedCount: liked.value?.total || 0,
-            linked: linked.value || null
-        });
+        onLoaded?.({ linked: linked.value || null });
         setStatus('ready');
     }, [provider, showToast, signOutLocally]);
 

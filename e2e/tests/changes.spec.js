@@ -2,6 +2,7 @@ import { expect, test } from '../support/app.js';
 import { song, songs } from '../support/fakeSpotify.js';
 import { GONE, HELLO, KIFAK, NOSS, NOUR, PLAYABLE_CLOCKS, YELLOW, library } from '../support/library.js';
 
+const later = (ms, value = null) => new Promise(resolve => { setTimeout(() => resolve(value), ms); });
 const REFUSED = [500, { error: { status: 500, message: 'Server error' } }];
 
 test('Remove, then undo, puts the songs and their order back', async ({ app }) => {
@@ -366,4 +367,52 @@ test('Hundreds of songs are removed and put back in order', async ({ app }) => {
     expect(app.spotify.names('Long')).toEqual(['Hello']);
     await app.undo();
     expect(app.spotify.names('Long')).toEqual([...many, HELLO].map(s => s.name));
+});
+
+test('Logging out while duplicates are removed does not lose the copy to keep', async ({ app }) => {
+    const spotify = library();
+    await app.start(spotify);
+    await app.go('Duplicates');
+    await app.withSelection('Remove');
+    // The answer to the delete comes back after the user has logged out
+    let isDeleted = false;
+    spotify.intercept = async (method, path, query, body) => {
+        if (method !== 'DELETE') return null;
+        const playlist = spotify.playlists.find(p => path.includes(p.id));
+        spotify.change('DELETE', playlist, body);
+        isDeleted = true;
+        await later(1500);
+        return [200, { snapshot_id: 'later' }];
+    };
+    await app.dialog.getByRole('button', { name: /^Remove \d/ }).click();
+    await expect.poll(() => isDeleted).toBe(true);
+    await app.page.keyboard.press('Escape');
+    await app.openSettings();
+    await app.button('Log out').click();
+    await expect(app.toast).toContainText('A change is still being saved. Log out when it is done.');
+    await expect(app.toast).toContainText('Removed 1 song', { timeout: 10000 });
+    expect(spotify.names('Mix').filter(name => name === 'Yellow')).toHaveLength(1);
+    await app.button('Log out').click();
+    await expect(app.button('Continue with Spotify')).toBeVisible();
+});
+
+test('Closing the tab asks first while a change is being saved', async ({ app, page }) => {
+    const spotify = library();
+    await app.start(spotify);
+    await app.choosePlaylist('Party');
+    let finish;
+    spotify.intercept = method => (method === 'DELETE' ? new Promise(resolve => { finish = () => resolve(null); }) : null);
+    const questions = [];
+    page.on('dialog', dialog => {
+        questions.push(dialog.type());
+        return dialog.dismiss();
+    });
+    await app.remove('Hello');
+    await expect.poll(() => typeof finish).toBe('function');
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => questions).toEqual(['beforeunload']);
+    finish();
+    await expect(app.toast).toContainText('Removed 1 song');
+    await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
+    expect(questions).toHaveLength(1);
 });

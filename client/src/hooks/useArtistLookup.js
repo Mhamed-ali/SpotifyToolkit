@@ -18,6 +18,8 @@ const useArtistLookup = (kind, fetchValues) => {
 
     const load = useCallback(async (artistIds) => {
         const requested = requestedRef.current;
+        // False after `clear`: then nothing of this may be shown or saved any more
+        const isCurrent = () => requested === requestedRef.current;
         const ids = [...new Set(artistIds)].filter(id => id && !requested.has(id));
         if (ids.length === 0) return;
         ids.forEach(id => requested.add(id));
@@ -27,8 +29,9 @@ const useArtistLookup = (kind, fetchValues) => {
         const known = ids.filter(id => remembered.has(id)).map(id => [id, remembered.get(id)]);
         const { entries, failedIds: failed } = await fetchValues(
             ids.filter(id => !remembered.has(id)),
-            (done, total) => setProgress({ done, total })
+            (done, total) => isCurrent() && setProgress({ done, total })
         );
+        if (!isCurrent()) return;
         setProgress(null);
         setFailedIds(prev => new Set([...[...prev].filter(id => !ids.includes(id)), ...failed]));
         if (known.length + entries.length > 0) setValues(prev => new Map([...prev, ...known, ...entries]));
@@ -40,7 +43,15 @@ const useArtistLookup = (kind, fetchValues) => {
         load([...failedIds]);
     }, [failedIds, load]);
 
-    return { values, progress, failedIds, load, retry };
+    /** Forgets everything, also what is still loading. songCache is cleared by useTrackStore. */
+    const clear = useCallback(() => {
+        requestedRef.current = new Set();
+        setValues(new Map());
+        setProgress(null);
+        setFailedIds(new Set());
+    }, []);
+
+    return { values, progress, failedIds, load, retry, clear };
 };
 
 /** The Spotify genres of artists. */

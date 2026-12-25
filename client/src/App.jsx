@@ -61,7 +61,7 @@ import { findPeriod } from './services/insights';
 import { listChanges } from './services/playlistBackups';
 import { isShuffle } from './services/playlistOrder';
 import { describeScan } from './services/scanStatus';
-import { canBeRule, createRule, describeRule, findNewSongs, markUpdated } from './services/smartPlaylists';
+import { canBeRule, createRule, describeRule, findNewSongs, markUndone, markUpdated } from './services/smartPlaylists';
 import { NO_FILTERS, groupByPlaylist } from './services/trackViews';
 import { plural, toDay } from './utils/formatters';
 import { createClientLogger } from './utils/logger';
@@ -73,6 +73,8 @@ const WHOLE_LIBRARY = new Set(['ALL']);
 const NOTHING = [];
 const isAnyones = () => true;
 const RECENT_CHANGES = 4;
+// The name of these changes in the list of backups
+const SMART_UPDATE = 'Update';
 
 const PAGE_TEXT = {
     songs: 'Every song in the playlists you choose, each of them once.',
@@ -90,7 +92,7 @@ function App() {
     const isPhone = useIsPhone();
     const hash = useHash();
     const library = useLibrary({ provider, showToast });
-    const { status, profile, load: loadLibrary, restoreLogin, addPlaylist } = library;
+    const { status, profile, load: loadLibrary, restoreLogin, logOut, addPlaylist } = library;
     const store = useTrackStore(provider);
     const genreLookup = useArtistGenres(provider);
     const countryLookup = useArtistCountries();
@@ -104,7 +106,7 @@ function App() {
     const [scopeIds, setScopeIds] = useState(WHOLE_LIBRARY);
     const [filters, setFilters] = useState(NO_FILTERS);
     const [sortBy, setSortBy] = useState('default');
-    const [compare, setCompare] = useState({ a: '', b: '', operation: 'diff' });
+    const [compareChoice, setCompareChoice] = useState({ a: '', b: '', operation: 'diff' });
     const [topRange, setTopRange] = useState(TOP_RANGES[0].id);
     const [topChoice, setTopChoice] = useState('songs'); // 'songs' | 'artists' | 'genres'
     const [explorerView, setExplorerView] = useState('genre'); // a view of Explorer
@@ -130,13 +132,15 @@ function App() {
     // =========================================================================
     // LOGIN & LIBRARY
     // =========================================================================
+    // What to open first. Kept until the library is loaded, for "Try again"
+    const startRef = useRef(null);
     const openLibrary = useCallback(() => {
-        const start = takeStart();
+        startRef.current ??= takeStart();
+        const start = startRef.current;
         return loadLibrary({
             openLink: provider.extractPlaylistIdFromInput(start.link),
-            onLoaded: ({ playlists, likedCount, linked }) => {
-                const ids = [...(likedCount > 0 ? [PLAYLIST_IDS.LIKED_SONGS] : []), ...playlists.map(p => p.id)];
-                setCompare({ a: ids[0] ?? '', b: ids[1] ?? ids[0] ?? '', operation: 'diff' });
+            onLoaded: ({ linked }) => {
+                startRef.current = null;
                 setWorkflow(linked ? 'songs' : start.workflow);
                 if (linked) {
                     setScopeIds(new Set([linked.id]));
@@ -155,13 +159,17 @@ function App() {
     }, [restoreLogin, openLibrary]);
 
     const { clear: clearStore } = store;
+    const { clear: clearGenres } = genreLookup;
+    const { clear: clearCountries } = countryLookup;
     useEffect(() => {
         if (status !== 'signed-out') return;
         clearStore();
+        clearGenres();
+        clearCountries();
         setDialog(null);
         setPreviewTrack(null);
         setOpenMenuAt(null);
-    }, [status, clearStore]);
+    }, [status, clearStore, clearGenres, clearCountries]);
 
     // Liked Songs first, then the playlists, each with the best count known so far
     const playlists = useMemo(() => {
@@ -192,8 +200,13 @@ function App() {
     // =========================================================================
     // LOADING SONGS, one playlist after another, then the genres of their artists
     // =========================================================================
-    const playlistA = playlists.find(p => p.id === compare.a);
-    const playlistB = playlists.find(p => p.id === compare.b);
+    // Before the user chooses, and when a chosen playlist is gone, Compare takes the first ones
+    const playlistA = playlists.find(p => p.id === compareChoice.a) ?? playlists.find(p => p.id !== compareChoice.b) ?? playlists[0];
+    const playlistB = playlists.find(p => p.id === compareChoice.b) ?? playlists.find(p => p !== playlistA) ?? playlistA;
+    const compare = useMemo(
+        () => ({ a: playlistA?.id ?? '', b: playlistB?.id ?? '', operation: compareChoice.operation }),
+        [playlistA?.id, playlistB?.id, compareChoice.operation]
+    );
 
     const wantedPlaylists = useMemo(() => {
         const compared = workflow === 'compare' ? [playlistA, playlistB].filter(Boolean) : NOTHING;
@@ -308,12 +321,12 @@ function App() {
     const duplicateOptions = workflow === 'duplicates' ? options : null;
     useEffect(clearTicks, [clearTicks, workflow, scopeIds, duplicateOptions, filters.arabicView]);
 
-    const refresh = useCallback(() => loadLibrary({
+    const refresh = useCallback(() => (startRef.current ? openLibrary() : loadLibrary({
         onLoaded: () => {
             clearStore();
             clearTicks();
         }
-    }), [loadLibrary, clearStore, clearTicks]);
+    })), [openLibrary, loadLibrary, clearStore, clearTicks]);
 
     // On phones the songs are far below the charts, so a tap on a chart also goes to them
     const toolbarRef = useRef(null);
@@ -389,6 +402,17 @@ function App() {
         onChanged: clearTicks
     });
     const isBusy = actions.running !== null;
+    // Without a login, or without this tab, a change stops halfway
+    useEffect(() => {
+        if (!isBusy) return undefined;
+        const askFirst = (event) => event.preventDefault();
+        window.addEventListener('beforeunload', askFirst);
+        return () => window.removeEventListener('beforeunload', askFirst);
+    }, [isBusy]);
+    const logOutWhenDone = () => {
+        if (isBusy) showToast('A change is still being saved. Log out when it is done.', 5000);
+        else logOut();
+    };
     const progressText = actions.progress && `Putting songs in order, ${actions.progress.done} of ${actions.progress.total}...`;
 
     const recentChanges = useMemo(
@@ -430,14 +454,17 @@ function App() {
         const { items, rule } = dialog;
         const movable = items.filter(item => !item.track.is_local);
         const isNew = typeof target === 'string';
-        let playlist;
-        if (from.length > 0) playlist = await actions.move(target, movable, from);
-        else if (isNew) playlist = await actions.create(target, items);
-        else playlist = await actions.addTo(target, items, 'Add Songs') && target;
-        if (!playlist) return false;
+        let saved;
+        if (from.length > 0) saved = await actions.move(target, movable, from);
+        else if (isNew) saved = await actions.create(target, items);
+        else saved = await actions.addTo(target, items, 'Add Songs') && { playlist: target };
+        if (!saved) return false;
 
+        const { playlist, missing = [] } = saved;
         if (isNew) addPlaylist(playlist);
-        if (isSmart && !smart.put(createRule({ ...rule, playlist, items: movable }))) {
+        // Songs that did not arrive are offered again later
+        const arrived = movable.filter(item => !missing.includes(item.track.uri));
+        if (isSmart && !smart.put(createRule({ ...rule, playlist, items: arrived }))) {
             showToast('The songs are saved, but this browser could not remember to keep the playlist up to date.', 8000);
         }
         return true;
@@ -487,20 +514,21 @@ function App() {
         startsWithSheets: workflow === 'home',
         options: { playlists, duplicateStatus, genreOf: item => describeGenre(item, genreMap, genreGuesses) }
     });
-    const runExport = async (options) => {
+    const runExport = closeDialogAfter(async (options) => {
         const fileName = `Toolkit_${dialog.name}_${toDay(new Date())}.xlsx`;
         setIsExporting(true);
         try {
             await exportSongs(dialog.items, fileName, options);
-            closeDialog();
             showToast(`Downloaded ${fileName} (${plural(dialog.items.length, 'song')}).`);
+            return true;
         } catch (err) {
             logger.error('Excel export failed', err);
             showToast('The Excel file could not be made. Check your connection and try again.', 8000);
+            return false;
         } finally {
             setIsExporting(false);
         }
-    };
+    });
 
     const openCorrectDialog = () => setDialog({
         type: 'correct',
@@ -520,23 +548,36 @@ function App() {
     // SMART PLAYLISTS
     // =========================================================================
     const smartEntries = useMemo(() => (workflow === 'smart'
-        ? smart.rules.map(rule => ({
-            rule,
-            playlist: playlists.find(p => p.id === rule.playlistId),
-            newSongs: findNewSongs(rule, { songs: store.songs, detection, genreGuesses, canEdit, isMine })
-        }))
-        : NOTHING), [workflow, smart.rules, playlists, store.songs, detection, genreGuesses, canEdit, isMine]);
+        ? smart.rules.map(rule => {
+            // Songs that seem to be in no playlist may be in one that did not load
+            const isUnsure = rule.workflow === 'unsorted' && playlists.some(p => canEdit(p) && store.problems[p.id]);
+            return {
+                rule,
+                playlist: playlists.find(p => p.id === rule.playlistId),
+                isUnsure,
+                newSongs: isUnsure ? NOTHING : findNewSongs(rule, { songs: store.songs, detection, genreGuesses, canEdit, isMine })
+            };
+        })
+        : NOTHING), [workflow, smart.rules, playlists, store.songs, store.problems, detection, genreGuesses, canEdit, isMine]);
 
     const updateSmart = async (rule, playlist, newSongs) => {
         setUpdatingRuleId(rule.id);
-        if (await actions.addTo(playlist, newSongs, 'Update')) smart.put(markUpdated(rule, newSongs));
+        if (await actions.addTo(playlist, newSongs, SMART_UPDATE)) smart.update(rule.id, saved => markUpdated(saved, newSongs));
         setUpdatingRuleId(null);
+    };
+    const undo = async (change) => {
+        const isUndone = await actions.undo(change);
+        if (isUndone) {
+            change.backups.filter(({ action }) => action === SMART_UPDATE)
+                .forEach(({ playlistId, added }) => smart.update(playlistId, rule => markUndone(rule, added)));
+        }
+        return isUndone;
     };
 
     // =========================================================================
     // SCREENS
     // =========================================================================
-    const toastBox = toast && <Toast toast={toast} isBusy={isBusy} onUndo={actions.undo} />;
+    const toastBox = toast && <Toast toast={toast} isBusy={isBusy} onUndo={undo} />;
 
     if (status === 'restoring') {
         return (
@@ -673,7 +714,7 @@ function App() {
                     onOpenLink: () => setDialog({ type: 'link' }),
                     onOpenBackups: () => setDialog({ type: 'backups' }),
                     onOpenTheme: () => setDialog({ type: 'theme' }),
-                    onLogOut: library.logOut
+                    onLogOut: logOutWhenDone
                 }}
             />
 
@@ -690,14 +731,14 @@ function App() {
                             <Button
                                 kind="primary"
                                 icon={Plus}
-                                disabled={isBusy || shownTracks.length === 0}
+                                // A playlist with only the songs so far would look complete
+                                disabled={isBusy || isViewLoading || shownTracks.length === 0}
                                 onClick={() => openSaveDialog(shownTracks, { isWholeList: true })}
                             >
                                 Save to playlist
                             </Button>
                             <Button
                                 icon={Download}
-                                // A file with only the songs so far would look complete
                                 disabled={isViewLoading || shownTracks.length === 0}
                                 onClick={() => openExportDialog(shownTracks)}
                             >
@@ -722,6 +763,8 @@ function App() {
                     status={status}
                     isForbidden={library.isForbidden}
                     isPartial={library.isPartial}
+                    hasProfile={profile !== null}
+                    isUnsorted={workflow === 'unsorted'}
                     problems={problems}
                     uncheckedCount={workflow === 'home' || workflow === 'insights' ? store.uncheckedIds.size : 0}
                     explainsUnreadable={workflow === 'home' || !isWholeLibrary}
@@ -744,7 +787,7 @@ function App() {
                         recentChanges={{
                             changes: recentChanges,
                             isBusy,
-                            onUndo: actions.undo,
+                            onUndo: undo,
                             onOpenBackups: () => setDialog({ type: 'backups' })
                         }}
                     />
@@ -777,7 +820,7 @@ function App() {
                         canSync={canEdit(playlistB)}
                         isBusy={isBusy}
                         isSyncing={actions.running === 'add'}
-                        onChange={changes => setCompare(prev => ({ ...prev, ...changes }))}
+                        onChange={changes => setCompareChoice({ ...compare, ...changes })}
                         onSync={() => actions.addTo(playlistB, comparedTracks, 'Sync')}
                     />
                 )}
@@ -822,7 +865,7 @@ function App() {
                             results: isFiltered({ added: 'any', includeCollabs: false }) ? {
                                 count: shownTracks.length,
                                 onShow: showSongs,
-                                onSave: () => openSaveDialog(shownTracks, { isWholeList: true }),
+                                onSave: isViewLoading ? null : () => openSaveDialog(shownTracks, { isWholeList: true }),
                                 onClear: () => setFilters(prev => ({ ...NO_FILTERS, added: prev.added, includeCollabs: prev.includeCollabs }))
                             } : null
                         }}
@@ -833,7 +876,7 @@ function App() {
                             setFilters({ ...NO_FILTERS, added });
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        onSaveMonth={({ name, tracks }) => openSaveDialog(tracks, { defaultName: name })}
+                        onSaveMonth={isViewLoading ? null : ({ name, tracks }) => openSaveDialog(tracks, { defaultName: name })}
                         onOpenTop={(range) => {
                             setTopRange(range);
                             setTopChoice('songs');
@@ -960,7 +1003,7 @@ function App() {
                     userId={profile?.id}
                     running={actions.running}
                     progressText={progressText}
-                    onUndo={closeDialogAfter(actions.undo)}
+                    onUndo={closeDialogAfter(undo)}
                     onClose={closeDialog}
                 />
             )}

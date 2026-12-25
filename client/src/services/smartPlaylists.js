@@ -13,7 +13,7 @@ import { describeDate } from '../utils/formatters.js';
  * the rule has added, so that a song the user takes out of the playlist does not come back.
  */
 
-const storageKey = (userId) => `toolkit_smart_${userId}`;
+export const rulesKey = (userId) => `toolkit_smart_${userId}`;
 
 /** The tools whose lists can be saved as a rule. */
 const SMART_WORKFLOWS = ['songs', 'arabic', 'insights', 'unsorted'];
@@ -34,7 +34,7 @@ const isRule = (rule) =>
 /** Entries that are damaged, or that a later version wrote, are left out. */
 export const loadRules = (userId, storage = localStorage) => {
     try {
-        const saved = JSON.parse(storage.getItem(storageKey(userId)));
+        const saved = JSON.parse(storage.getItem(rulesKey(userId)));
         return Array.isArray(saved)
             ? saved.filter(isRule).map(rule => ({ ...rule, filters: { ...NO_FILTERS, ...rule.filters } }))
             : [];
@@ -45,7 +45,7 @@ export const loadRules = (userId, storage = localStorage) => {
 
 /** Throws if the browser cannot save them. */
 export const saveRules = (userId, rules, storage = localStorage) => {
-    storage.setItem(storageKey(userId), JSON.stringify(rules));
+    storage.setItem(rulesKey(userId), JSON.stringify(rules));
 };
 
 const idOf = (item) => item.track.id || item.track.uri;

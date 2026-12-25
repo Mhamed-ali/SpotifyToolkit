@@ -4,6 +4,9 @@ import { library } from '../support/library.js';
 const LINK = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1';
 const EXPIRED = [401, { error: { status: 401, message: 'The access token expired' } }];
 
+const later = (ms, value = null) => new Promise(resolve => { setTimeout(() => resolve(value), ms); });
+const REFUSED = [400, { error: { status: 400, message: 'Bad request' } }];
+
 const signedOut = () => Object.assign(library(), { isLoggedIn: false });
 
 const comeBackFromSpotify = async (app) => {
@@ -130,4 +133,57 @@ test('Logging out, also while songs are loading, leaves nothing on the screen', 
     expect(spotify.isLoggedIn).toBe(false);
     await app.page.reload();
     await expect(app.button('Continue with Spotify')).toBeVisible();
+});
+
+test('Logging out while the list of playlists loads stays logged out', async ({ app }) => {
+    const spotify = library();
+    await app.start(spotify);
+    spotify.intercept = (method, path) => (['/me', '/me/playlists', '/me/tracks'].includes(path) ? later(700) : null);
+    await app.button('Refresh').click();
+    await app.openSettings();
+    await app.button('Log out').click();
+    await expect(app.button('Continue with Spotify')).toBeVisible();
+    await app.page.waitForTimeout(1500);
+    await expect(app.button('Continue with Spotify')).toBeVisible();
+    await expect(app.page.locator('.app')).toHaveCount(0);
+});
+
+test('A login server that is down for a moment does not log the user out', async ({ app, page }) => {
+    const spotify = library();
+    await app.start(spotify);
+    await page.route('**/api/auth/session', route => route.fulfill({ status: 502, json: {} }));
+    spotify.intercept = () => [401, { error: { status: 401, message: 'The access token expired' } }];
+    await app.button('Refresh').click();
+    await expect(app.page.getByText('Your library could not be loaded')).toBeVisible();
+    await expect(app.button('Continue with Spotify')).toHaveCount(0);
+    // Up again
+    await page.unroute('**/api/auth/session');
+    await page.route('**/api/auth/session', route => route.fulfill({ json: { access_token: 'new', expires_in: 3600 } }));
+    spotify.intercept = () => null;
+    await app.button('Try again').click();
+    await expect(app.page.getByText('7 songs in 3 playlists')).toBeVisible();
+});
+
+test('Try again still opens the playlist link from before the login', async ({ app }) => {
+    const spotify = library();
+    const id = 'a'.repeat(22); // as long as the real ones, so that the link is understood
+    spotify.playlist('Party').id = id;
+    spotify.intercept = (method, path) => (path.startsWith('/me/') ? REFUSED : null);
+    await app.start(spotify, { storage: { pending_playlist_link: `https://open.spotify.com/playlist/${id}` } });
+    await expect(app.page.getByText('Your library could not be loaded')).toBeVisible();
+    spotify.intercept = () => null;
+    await app.button('Try again').click();
+    await app.settled();
+    await expect(app.heading).toContainText('Party');
+});
+
+test('After Try again, Compare has two playlists', async ({ app }) => {
+    const spotify = library();
+    spotify.intercept = (method, path) => (path.startsWith('/me/') ? REFUSED : null);
+    await app.start(spotify);
+    spotify.intercept = () => null;
+    await app.button('Try again').click();
+    await app.settled();
+    await app.go('Compare');
+    await expect(app.page.getByTestId('compare-status')).toContainText('from the first playlist, not in the second.');
 });

@@ -5,7 +5,10 @@ import Button from './Button';
 
 const plural = (count, word) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 
-/** `entries` is a list of `{ rule, playlist, newSongs }`, where `playlist` is undefined if it is gone. */
+/**
+ * `entries` is a list of `{ rule, playlist, isUnsure, newSongs }`. `playlist` is undefined if it is gone, and
+ * `isUnsure` says that the new songs cannot be known, because a playlist did not load.
+ */
 function SmartPage({ entries, isLoading, isBusy, updatingId, onUpdate, onOpen, onForget }) {
     if (entries.length === 0) {
         return (
@@ -22,10 +25,11 @@ function SmartPage({ entries, isLoading, isBusy, updatingId, onUpdate, onOpen, o
     }
     return (
         <ul className="smart-list">
-            {entries.map(({ rule, playlist, newSongs }) => {
+            {entries.map(({ rule, playlist, isUnsure, newSongs }) => {
                 let status = `${plural(newSongs.length, 'new song')} to add`;
                 if (!playlist) status = 'This playlist is no longer in your library.';
                 else if (isLoading) status = 'Looking for new songs...';
+                else if (isUnsure) status = 'Not checked, because a playlist did not load';
                 else if (newSongs.length === 0) status = 'Up to date';
                 return (
                     <li key={rule.id} className="panel" aria-label={rule.playlistName}>

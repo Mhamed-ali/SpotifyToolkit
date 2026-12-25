@@ -331,5 +331,5 @@
     .selection-bar { bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 8px); }
     .player { bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom) + 8px); }
     .has-selection .player { bottom: calc(var(--tabs-height) + 76px); }
-    .toast, .has-selection .toast, .has-player .toast, .has-selection.has-player .toast { bottom: calc(var(--bottom) + 10px); }
+    .toast, .has-selection .toast, .has-player .toast, .has-selection.has-player .toast { bottom: calc(var(--bottom, env(safe-area-inset-bottom)) + 10px); }
 }

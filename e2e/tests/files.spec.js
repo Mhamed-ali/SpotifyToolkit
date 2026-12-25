@@ -162,3 +162,19 @@ test('Backups: the same file twice adds nothing, and a large one says what did n
     await expect(app.dialog.getByRole('listitem')).toHaveCount(40);
     await expect(app.dialog.getByRole('listitem').first()).toContainText('Playlist 44');
 });
+
+test('A finished Excel file closes only its own dialog', async ({ app, page }) => {
+    await app.start(library());
+    await page.route('**/assets/excelFile*', async route => {
+        await new Promise(resolve => { setTimeout(resolve, 1500); });
+        return route.continue();
+    });
+    await app.go('All songs');
+    await app.button('Excel').click();
+    await app.dialog.getByRole('button', { name: 'Download' }).click();
+    await page.keyboard.press('Escape');
+    await app.button('Save to playlist').click();
+    await app.dialog.getByLabel('Name').fill('Half a name');
+    await expect(app.toast).toContainText('Downloaded', { timeout: 10000 });
+    await expect(app.dialog.getByLabel('Name')).toHaveValue('Half a name');
+});

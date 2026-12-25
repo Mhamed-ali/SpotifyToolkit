@@ -1,30 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import { NO_CORRECTIONS, correct, loadCorrections, saveCorrections } from '../services/arabicCorrections';
+import { useCallback } from 'react';
+import { NO_CORRECTIONS, correct, correctionsKey, loadCorrections, saveCorrections } from '../services/arabicCorrections';
+import { useAccountStorage } from './useAccountStorage';
+
+const STORAGE = { empty: NO_CORRECTIONS, keyOf: correctionsKey, load: loadCorrections, save: saveCorrections };
 
 /** The user's corrections of the Arabic detection, remembered in this browser per Spotify account. */
 export const useCorrections = (userId) => {
-    const [corrections, setCorrections] = useState(NO_CORRECTIONS);
-
-    useEffect(() => {
-        setCorrections(userId ? loadCorrections(userId) : NO_CORRECTIONS);
-    }, [userId]);
+    const [corrections, change] = useAccountStorage(userId, STORAGE);
 
     /** Returns false if they work for now but the browser could not save them. */
-    const change = useCallback((next) => {
-        setCorrections(next);
-        try {
-            saveCorrections(userId, next);
-            return true;
-        } catch {
-            return false;
-        }
-    }, [userId]);
-
     const mark = useCallback(
-        (tracks, isArabic, options) => change(correct(corrections, tracks, isArabic, options)),
-        [change, corrections]
+        (tracks, isArabic, options) => change(saved => correct(saved, tracks, isArabic, options)),
+        [change]
     );
-    const forgetAll = useCallback(() => change(NO_CORRECTIONS), [change]);
+    const forgetAll = useCallback(() => change(() => NO_CORRECTIONS), [change]);
 
     return { corrections, mark, forgetAll };
 };
