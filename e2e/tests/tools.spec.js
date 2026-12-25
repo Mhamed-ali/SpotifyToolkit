@@ -69,6 +69,21 @@ test('All songs: each song once, with search, dates and sorting', async ({ app }
     await expect(app.page.getByText('No songs match these filters.')).toBeVisible();
 });
 
+test('All songs: the number behind a playlist opens the names of all playlists with that song', async ({ app, page }) => {
+    await app.start(library());
+    await app.go('All songs');
+    const names = app.row('Yellow').getByRole('tooltip');
+    await expect(names).toBeHidden();
+    await app.row('Yellow').getByText('+2').hover();
+    await expect(names).toBeVisible();
+    await expect(names.locator('span')).toHaveText(['Liked Songs', 'Mix', 'Top hits']);
+    await page.mouse.move(0, 0);
+    await expect(names).toBeHidden();
+    // And with the keyboard
+    await app.row('Yellow').locator('.has-more').focus();
+    await expect(names).toBeVisible();
+});
+
 test('One playlist or several can be chosen, and searched by name', async ({ app }) => {
     await app.start(library());
     await app.choosePlaylist('Party');
@@ -337,6 +352,38 @@ test('Compare: missing, shared and combined, and adding what is missing', async 
     await expect(status).toHaveText('Choose two different playlists.');
 });
 
+test('Compare and Smart playlists say when songs are still loading', async ({ app }) => {
+    const spotify = library();
+    await app.start(spotify);
+    await app.go('Arabic songs');
+    await app.button('Save to playlist').click();
+    await app.dialog.getByLabel('Name').fill('Tarab');
+    await app.dialog.getByRole('checkbox', { name: /Keep it up to date/ }).check();
+    await app.dialog.getByRole('button', { name: 'Create playlist' }).click();
+    await expect(app.toast).toContainText('Created "Tarab"');
+
+    let finish;
+    const paused = new Promise(resolve => { finish = resolve; });
+    const { id } = spotify.playlist('Mix');
+    spotify.playlist('Mix').version = 2;
+    spotify.intercept = (method, path) => (path === `/playlists/${id}/items` ? paused : null);
+    await app.page.reload();
+    const open = (tool) => app.page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('button', { name: tool }).click();
+    await open('Compare');
+    await app.choose('First playlist', 'Mix (4)');
+    await app.choose('Second playlist', 'Party (2)');
+    await expect(app.page.getByTestId('compare-status')).toHaveText('Loading both playlists...');
+    await open('Smart playlists');
+    const card = app.page.getByRole('listitem', { name: 'Tarab' });
+    await expect(card).toContainText('Looking for new songs...');
+    await expect(card.getByRole('button', { name: 'Update' })).toBeDisabled();
+    finish();
+    await app.settled();
+    await expect(card).toContainText('Up to date');
+    await open('Compare');
+    await expect(app.page.getByTestId('compare-status')).toContainText('from the first playlist, not in the second.');
+});
+
 test('Top songs: every period, and a way to approve when Spotify asks for it', async ({ app }) => {
     await app.start(library());
     await app.go('Top songs');
@@ -362,6 +409,21 @@ test('Top songs: every period, and a way to approve when Spotify asks for it', a
     app.spotify.intercept = () => null;
     await app.page.goto('/?login=success');
     await expect(app.heading).toHaveText('Your top 2 songs');
+});
+
+test('Top songs: a list can be saved as a playlist, which gets the name of the period', async ({ app }) => {
+    await app.start(library());
+    await app.go('Top songs');
+    await app.button('Last 12 months').click();
+    await expect(app.titles).toHaveText(['Hello', 'Yellow']);
+    await app.button('Save to playlist').click();
+    // The list changes by itself, so it cannot be a rule
+    await expect(app.dialog.getByRole('checkbox', { name: /Keep it up to date/ })).toHaveCount(0);
+    const name = await app.dialog.getByLabel('Name').inputValue();
+    expect(name).toContain('12 months');
+    await app.dialog.getByRole('button', { name: 'Create playlist' }).click();
+    await expect(app.toast).toContainText(`Created "${name}" with 2 songs.`);
+    expect(app.spotify.names(name)).toEqual(['Hello', 'Yellow']);
 });
 
 test('Top artists and genres, with the songs I have by each artist', async ({ app, page }) => {
@@ -623,6 +685,67 @@ test('Insights: one chart, by country, popularity and day', async ({ app, page }
     await app.explore('Country');
     await expect(chart.getByRole('button', { name: 'Lebanon' })).toBeVisible();
     expect(asked()).toBe(1);
+});
+
+test('Insights: a long chart and many months open in full, and a row of pictures scrolls with its buttons', async ({ app, page }) => {
+    const release = (year) => ({ album: { id: `a${year}`, name: 'Album', release_date: `${year}-01-01`, images: [] } });
+    const month = (i) => new Date(Date.UTC(2024, i, 15)).toISOString();
+    // One song from each of 12 decades, added in 14 different months, and so many others that each is a small part
+    const oldies = Array.from({ length: 12 }, (_, i) => song(`Oldie ${i}`, `Singer ${i}`, { ...release(1900 + i * 10), added: month(i) }));
+    await app.start(library({
+        liked: [...oldies, song('Thirteenth', 'Adele', { added: month(12) }), ...songs(150, 'Song', 'Adele', { added: month(13) })],
+        playlists: {}
+    }));
+    await app.go('Insights');
+    await app.explore('Decade');
+    const decades = page.getByRole('region', { name: 'Decades' });
+    const bars = decades.locator('.bars').getByRole('button');
+    await expect(bars).toHaveCount(10);
+    await decades.getByRole('button', { name: 'Show all 12' }).click();
+    await expect(bars).toHaveCount(12);
+    await expect(bars.filter({ hasText: '1900s' })).toContainText('under 1%');
+    await bars.filter({ hasText: '1900s' }).click();
+    await expect(app.titles).toHaveText(['Oldie 0']);
+    await decades.getByRole('button', { name: 'Show fewer' }).click();
+    // The chosen one stays
+    await expect(bars.filter({ hasText: '1900s' })).toHaveAttribute('aria-pressed', 'true');
+
+    const recaps = page.getByRole('region', { name: 'Monthly recaps' });
+    await expect(recaps.getByRole('listitem')).toHaveCount(12);
+    await recaps.getByRole('button', { name: 'Show all 14 months' }).click();
+    await expect(recaps.getByRole('listitem')).toHaveCount(14);
+    const position = () => recaps.getByRole('list', { name: 'Months' }).evaluate(list => list.scrollLeft);
+    expect(await position()).toBe(0);
+    await recaps.getByRole('button', { name: 'Further in Months' }).click();
+    await expect.poll(position).toBeGreaterThan(100);
+    await recaps.getByRole('button', { name: 'Back in Months' }).click();
+    await expect.poll(position).toBe(0);
+    await recaps.getByRole('button', { name: 'Show fewer' }).click();
+    await expect(recaps.getByRole('listitem')).toHaveCount(12);
+});
+
+test('Insights: a period is compared with the one before it', async ({ app, page }) => {
+    const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const added = (count, days) => songs(count, `Added ${days} days ago`, 'Adele', { added: daysAgo(days) });
+    // 2 in the last month, 2 in the one before, and 5 in the two before those
+    await app.start(library({ liked: [...added(2, 5), ...added(2, 40), ...added(5, 100)], playlists: {} }));
+    await app.go('Insights');
+    const fact = page.locator('.facts.big .fact').filter({ hasText: 'Songs added' });
+    const choose = (period) => page.getByRole('group', { name: 'Period' }).getByRole('button', { name: period }).click();
+    await choose('1 month');
+    await expect(fact).toContainText('As many as in the period before');
+    await choose('3 months');
+    await expect(fact).toContainText('1 fewer than in the period before');
+    await choose('6 months');
+    await expect(fact).toContainText('9 more than in the period before');
+});
+
+test('Insights: says when Spotify does not share how popular songs are', async ({ app, page }) => {
+    await app.start(library({ liked: [song('Quiet', 'Adele', { popularity: undefined })], playlists: {} }));
+    await app.go('Insights');
+    await app.explore('Popularity');
+    await expect(page.getByText('Spotify did not share how popular these songs are.')).toBeVisible();
+    await expect(page.locator('.fact').filter({ hasText: 'of 100' })).toHaveCount(0);
 });
 
 test('Insights: when Wikidata does not answer, the countries can be loaded again', async ({ app, page }) => {

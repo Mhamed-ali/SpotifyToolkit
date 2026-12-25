@@ -112,6 +112,24 @@ test('Move to a new playlist from several places at once', async ({ app }) => {
     expect(app.spotify.names('Liked Songs')).toContain('Nour El Ain');
 });
 
+test('Saving becomes a move with one tick, only out of the playlists that are ticked', async ({ app }) => {
+    await app.start(library({ playlists: { Mix: [YELLOW], Party: [YELLOW, HELLO] }, liked: [YELLOW] }));
+    await app.go('All songs');
+    await app.tick('Yellow');
+    await app.withSelection('Save');
+    await expect(app.dialog.getByRole('heading', { name: 'Save 1 song' })).toBeVisible();
+    await app.dialog.getByRole('checkbox', { name: /^Move them/ }).check();
+    await expect(app.dialog.getByRole('heading', { name: 'Move 1 song' })).toBeVisible();
+    await app.dialog.getByRole('checkbox', { name: /^Liked Songs/ }).uncheck();
+    await app.dialog.getByRole('checkbox', { name: /^Mix/ }).uncheck();
+    await app.dialog.getByRole('checkbox', { name: /^Mix/ }).check();
+    await app.dialog.getByLabel('Name').fill('Favourites');
+    await app.dialog.getByRole('button', { name: 'Move 1 song' }).click();
+    await expect(app.toast).toContainText('Moved 1 song to "Favourites".');
+    expect(['Favourites', 'Liked Songs', 'Mix', 'Party'].map(name => app.spotify.names(name)))
+        .toEqual([['Yellow'], ['Yellow'], [], ['Hello']]);
+});
+
 test('A move that Spotify refuses halfway removes nothing', async ({ app }) => {
     await app.start(library());
     await app.choosePlaylist('Mix');

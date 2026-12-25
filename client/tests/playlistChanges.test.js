@@ -117,6 +117,29 @@ test('Replace: takes the old place, and never deletes when the new song was not 
     assert.deepEqual(refused.ids('p'), ['a', 'dead', 'b']);
 });
 
+test('Replace: in Liked Songs the new song is liked first, and in a playlist a refused delete leaves both', async () => {
+    const liked = PLAYLIST_IDS.LIKED_SONGS;
+    const tracks = [song('a'), song('dead'), song('b')];
+    const swaps = new Map([[song('dead').uri, song('new')]]);
+    const job = (id) => ({ playlist: { id, name: id }, loadedItems: loaded(id, tracks), swaps });
+
+    const inLiked = fakeSpotify({ [liked]: tracks });
+    const [done] = await replaceSongs(inLiked.ctx, [job(liked)]);
+    assert.deepEqual([done.status, done.changed], ['done', 1]);
+    assert.deepEqual(inLiked.ids(liked), ['a', 'b', 'new']);
+    assert.deepEqual(inLiked.calls.map(call => call.name), ['add', 'delete']);
+    await restoreBackup(inLiked.ctx, inLiked.backups[0]);
+    assert.deepEqual(inLiked.ids(liked).sort(), ['a', 'b', 'dead']);
+
+    for (const id of [liked, 'p']) {
+        const refused = fakeSpotify({ [id]: tracks }, call => (call.name === 'delete' ? 'refused' : null));
+        const results = await replaceSongs(refused.ctx, [job(id)]);
+        assert.equal(results[0].status, 'old-songs-left');
+        assert.deepEqual(refused.ids(id), ['a', 'dead', 'b', 'new']);
+        assert.match(describeResults(results, { done: 'Replaced' }).text, /the old songs are still there/);
+    }
+});
+
 test('Sync: judges what is missing on a full read, and a lost answer adds nothing twice', async () => {
     const all = Array.from({ length: 5 }, (_, i) => song(`s${i}`));
     const candidates = loaded('a', all);
@@ -133,6 +156,13 @@ test('Create: reports the songs that could not be added', async () => {
     assert.equal(result.playlist.id, 'created');
     assert.equal(result.added, 0);
     assert.equal(result.missing.length, 1);
+});
+
+test('Create: songs count as missing when Spotify refuses them and cannot be asked again', async () => {
+    const spotify = fakeSpotify({ p: [] }, () => 'refused');
+    const uris = [song('a').uri, song('b').uri];
+    const result = await createPlaylistWithSongs(spotify.ctx, { name: 'New', uris });
+    assert.deepEqual([result.added, result.missing], [0, uris]);
 });
 
 test('Restore: reports each move, and a second run finishes an interrupted order', async () => {

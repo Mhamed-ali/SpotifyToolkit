@@ -146,6 +146,12 @@ test('Songs: every page loads, also when Spotify uses smaller pages than asked f
     assert.deepEqual(progress.at(-1), [120, 120]);
 });
 
+test('Songs: all of Liked Songs are read when no page fails', async () => {
+    await withSpotify(pagesOf(120), async () => {
+        assert.deepEqual((await spotify.fetchCompleteLikedSongs()).items.map(i => i.track.uri), uris(120));
+    });
+});
+
 test('Songs: a page that fails is counted as missing, and never as an empty playlist', async () => {
     await withSpotify(pagesOf(250, { fail: offset => offset === 200 }), async () => {
         const { items, total, missing } = await spotify.fetchAllTracksForPlaylist('p');
