@@ -10,6 +10,7 @@ const GROUPS = [
     {
         title: 'Resources',
         links: [
+            { name: 'Questions', href: '#questions' },
             { name: 'How-to guide', soon: NOT_READY },
             { name: 'Changelog', soon: NOT_READY },
             { name: 'Blog', soon: NOT_READY },

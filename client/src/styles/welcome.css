@@ -1,4 +1,4 @@
-/* Everything before the login: the start, what the toolkit is, contact, the privacy policy and the footer */
+/* The start before the login, and what the site says about itself: points, questions, contact, privacy, footer */
 .login {
     display: grid;
     gap: 18px;
@@ -106,7 +106,7 @@
 /* The themes have sizes of their own for every h2 */
 .welcome .welcome-section h2 { margin-bottom: 6px; font-size: 24px; }
 .welcome .privacy h2 { margin-top: 18px; font-size: 20px; }
-.welcome .site-footer h2 { margin-bottom: 4px; font-size: 14px; }
+footer.site-footer h2 { margin-bottom: 4px; font-size: 14px; }
 
 .questions details:not(:last-child) { border-bottom: 1px solid var(--line); }
 .questions details:first-child { margin-top: -12px; }
@@ -170,15 +170,19 @@
     border-inline-start: 3px solid var(--warn);
 }
 
-.privacy {
-    display: grid;
+.info-page {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 14px;
-    align-content: start;
-    justify-items: start;
-    max-width: 72ch;
     padding: 40px 0 56px;
 }
 
+.info-page > .welcome-section { width: 100%; }
+.info-page > .welcome-section:last-child { padding-bottom: 0; }
+.info-page > h1 + .welcome-section { margin-top: 14px; }
+
+.privacy > * { max-width: 72ch; }
 .privacy ul { display: grid; gap: 10px; }
 
 .privacy li {
@@ -213,6 +217,14 @@
 
 .site-footer :is(a, button):hover { color: var(--text); text-decoration: underline; }
 
+.page > .site-footer { margin-top: 14px; padding-bottom: 0; }
+
+/* Beside the menu there is less room, so the name of the maker gets a line of its own */
+@media (max-width: 1240px) {
+    .page > .site-footer { grid-template-columns: repeat(3, auto); }
+    .page > .site-footer > p { grid-column: 1 / -1; }
+}
+
 .heart {
     flex: none;
     color: var(--danger);
@@ -237,7 +249,7 @@
     .welcome-section fieldset { grid-template-columns: minmax(0, 1fr); }
     .questions details:first-child { margin-top: 0; }
 
-    .site-footer { grid-template-columns: 1fr 1fr; }
+    .site-footer, .page > .site-footer { grid-template-columns: 1fr 1fr; }
     .site-footer > p { grid-column: 1 / -1; }
     .site-footer :is(a, button), .back { min-width: 44px; min-height: 44px; }
 }

@@ -29,6 +29,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-1.6 (Privacy Policy):** The address `/#privacy` shall say what the browser keeps, what the server sees, who else receives something, and how to delete it. A change to what is stored or sent shall change this page too.
 - **FR-1.7 (Contact Form):** Visitors shall be able to send a name, an email address and a message. The form shall say that a message was sent only after the mail service confirmed it. Otherwise it shall keep the text and say what happened. Without a key for the mail service, the form shall be off and say so.
 - **FR-1.8 (Not There Yet):** A link in the footer to something that does not exist yet shall open a "Coming soon" pop-up.
+- **FR-1.9 (After the Login):** Home shall end with the same footer. For people who are logged in, its links shall open the questions, the contact form and the privacy policy, with a way back to the library as they left it.
 
 ---
 

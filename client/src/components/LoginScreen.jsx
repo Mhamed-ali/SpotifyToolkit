@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { findWorkflow, goToSpotifyLogin } from '../config/workflows';
-import { useHash } from '../hooks/useHash';
+import { useHash, useScrollToHash } from '../hooks/useHash';
 import Button from './Button';
 import { Logo } from './Sidebar';
 import ContactForm from './welcome/ContactForm';
@@ -101,14 +101,11 @@ function LoginScreen({ provider }) {
     const hash = useHash();
     const isPrivacy = hash === '#privacy';
 
-    // The part that a link points to may only be there now, after the login check or the privacy policy
-    useEffect(() => {
-        if (hash && !isPrivacy) document.getElementById(hash.slice(1))?.scrollIntoView();
-    }, [hash, isPrivacy]);
+    useScrollToHash(hash);
 
     return (
         <div className="welcome">
-            {isPrivacy ? <PrivacyPage /> : (
+            {isPrivacy ? <PrivacyPage backText="Back to the start page" /> : (
                 <main>
                     <Start provider={provider} />
                     <Points />

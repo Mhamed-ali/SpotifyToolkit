@@ -205,6 +205,12 @@ for (const { id: skin } of SKINS) {
             await app.button('Artists', { exact: true }).click();
             expect(await small(), 'Top artists').toEqual([]);
         }
+        await app.go('Home');
+        await page.locator('footer').getByRole('link', { name: 'Questions' }).click();
+        await expect(app.heading).toHaveText('Questions and contact');
+        expect(await small(), 'the questions').toEqual([]);
+        await app.expectGoodLayout('the questions');
+        await page.getByRole('link', { name: 'Back to your library' }).click();
         await app.openSettings();
         expect(await small(), 'the menu').toEqual([]);
         await app.button('Theme', { exact: true }).click();

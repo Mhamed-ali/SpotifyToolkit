@@ -162,6 +162,10 @@ for (const [skin, colorScheme] of LOOKS) {
         // Without movement, so that colors are measured when they have changed
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await app.start(awkward(), inSkin(skin));
+        await page.locator('footer').getByRole('link', { name: 'Questions' }).click();
+        await expect(app.heading).toHaveText('Questions and contact');
+        await app.expectGoodLayout('the questions after the login');
+        await page.getByRole('link', { name: 'Back to your library' }).click();
         await app.go('All songs');
         await app.button('Excel').click();
         await app.expectGoodLayout('the Excel dialog');

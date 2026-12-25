@@ -1,24 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import { SPOTIFY_APPS_URL } from '../../config/site';
 import { readContactKey } from '../../services/contact.service';
-import { Logo } from '../Sidebar';
+import InfoPage from './InfoPage';
 
 /** Has to match what the app does. Change it together with what is stored, or where it is sent. */
-function PrivacyPage() {
+function PrivacyPage({ backText }) {
     const [canSendMessages] = useState(() => readContactKey() !== '');
-    const titleRef = useRef(null);
-
-    useEffect(() => {
-        titleRef.current.focus({ preventScroll: true });
-        window.scrollTo(0, 0);
-    }, []);
 
     return (
-        <main className="privacy">
-            <Logo />
-            <a href="#" className="back"><ArrowLeft size={18} aria-hidden="true" />Back to the start page</a>
-            <h1 ref={titleRef} tabIndex={-1}>Privacy policy</h1>
+        <InfoPage title="Privacy policy" backText={backText} className="privacy">
             <p className="note">Last changed on December 25, 2026</p>
             <p>
                 The toolkit has no accounts, no database, no ads and no visitor statistics. Your songs go from Spotify straight to your browser, not through the server of this site.
@@ -51,7 +41,7 @@ function PrivacyPage() {
             <p>
                 Log out to delete your login and your songs from this browser. Clear the data of this site in your browser to delete the rest. To take the access back, open <a href={SPOTIFY_APPS_URL}>the apps page of your Spotify account</a> and choose Remove Access.
             </p>
-        </main>
+        </InfoPage>
     );
 }
 

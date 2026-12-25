@@ -54,6 +54,41 @@ test('The privacy policy has an address of its own, and there is a way back', as
     await expect(contact(page).getByRole('heading', { name: 'Contact' })).toBeInViewport();
 });
 
+test('Home ends with the same footer, and its links lead back to the library as it was', async ({ app, page }) => {
+    await app.start(library());
+    const requests = app.spotify.requests.length;
+    const link = (name) => page.locator('footer').getByRole('link', { name });
+    await expect(page.locator('footer')).toContainText('by NoName');
+    await link('Questions').click();
+    await expect(app.heading).toHaveText('Questions and contact');
+    await page.getByText('Can I undo a change?').click();
+    await expect(page.getByText('The last 40 backups stay in the browser you used')).toBeVisible();
+    await link('Privacy policy').click();
+    await expect(app.heading).toHaveText('Privacy policy');
+    await link('Contact').click();
+    await expect(contact(page).getByRole('heading', { name: 'Contact' })).toBeInViewport();
+    await page.getByRole('link', { name: 'Back to your library' }).click();
+    await expect(app.heading).toHaveText('Your library');
+    expect(app.spotify.requests).toHaveLength(requests);
+
+    await page.locator('footer').getByRole('button', { name: 'Support the project' }).click();
+    await expect(app.dialog).toContainText('Coming soon');
+    await page.keyboard.press('Escape');
+    // The other tools have no footer
+    await app.go('All songs');
+    await expect(page.locator('footer')).toHaveCount(0);
+});
+
+test('A message can be sent after the login too', async ({ app, page }) => {
+    await app.setContactKey('key-1');
+    const sent = await fakeMail(page, accept);
+    await app.start(library());
+    await page.locator('footer').getByRole('link', { name: 'Contact' }).click();
+    await write(page, MESSAGE);
+    await expect(contact(page).getByRole('status')).toHaveText('Thank you. Your message was sent.');
+    expect(sent).toEqual([{ access_key: 'key-1', ...MESSAGE }]);
+});
+
 test('What is not there yet opens a pop-up that says so', async ({ app, page }) => {
     await app.open(signedOut());
     const footer = page.getByRole('contentinfo');

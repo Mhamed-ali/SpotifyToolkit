@@ -3,6 +3,7 @@ import { Download, Link, Plus, RefreshCw } from 'lucide-react';
 import Button from './components/Button';
 import ComparePanel from './components/ComparePanel';
 import HomePage from './components/HomePage';
+import InfoScreen from './components/InfoScreen';
 import InsightsPanel from './components/InsightsPanel';
 import LoginScreen from './components/LoginScreen';
 import MiniPlayer from './components/MiniPlayer';
@@ -20,6 +21,7 @@ import SongList from './components/SongList';
 import SongToolbar from './components/SongToolbar';
 import Toast from './components/Toast';
 import TopTracksPanel from './components/TopTracksPanel';
+import SiteFooter from './components/welcome/SiteFooter';
 import BackupsDialog from './components/dialogs/BackupsDialog';
 import CorrectDialog from './components/dialogs/CorrectDialog';
 import ExportDialog from './components/dialogs/ExportDialog';
@@ -29,10 +31,12 @@ import ReplaceDialog from './components/dialogs/ReplaceDialog';
 import SaveDialog from './components/dialogs/SaveDialog';
 import ThemeDialog from './components/dialogs/ThemeDialog';
 import { restoreOptions } from './config/options';
+import { INFO_HASHES } from './config/site';
 import { findSkin } from './config/skins';
 import { findWorkflow, takeStart } from './config/workflows';
 import { useArtistCountries, useArtistGenres } from './hooks/useArtistLookup';
 import { useCorrections } from './hooks/useCorrections';
+import { useHash } from './hooks/useHash';
 import { useIsPhone } from './hooks/useIsPhone';
 import { explainLinkError, useLibrary } from './hooks/useLibrary';
 import { usePlaylistActions } from './hooks/usePlaylistActions';
@@ -84,6 +88,7 @@ function App() {
     const [toast, showToast] = useToast();
     const appearance = useTheme();
     const isPhone = useIsPhone();
+    const hash = useHash();
     const library = useLibrary({ provider, showToast });
     const { status, profile, load: loadLibrary, restoreLogin, addPlaylist } = library;
     const store = useTrackStore(provider);
@@ -551,6 +556,15 @@ function App() {
         );
     }
 
+    if (INFO_HASHES.includes(hash)) {
+        return (
+            <>
+                <InfoScreen hash={hash} />
+                {toastBox}
+            </>
+        );
+    }
+
     const scan = describeScan({
         isListLoading: status === 'loading',
         playlists: wantedPlaylists,
@@ -736,6 +750,7 @@ function App() {
                         }}
                     />
                 )}
+                {workflow === 'home' && <SiteFooter />}
                 {workflow === 'smart' && (
                     <SmartPage
                         entries={smartEntries}
