@@ -16,7 +16,7 @@ const searchLink = ({ name, artists = [] }) =>
 
 /** The playlists a song is in: the first by name, the others on hover or focus. */
 function PlaylistNames({ names }) {
-    if (names.length <= 1) return <span className="song-playlists ellipsis" dir="auto">{names[0]}</span>;
+    if (names.length <= 1) return <span className="song-playlists"><span className="ellipsis" dir="auto">{names[0]}</span></span>;
     return (
         <span className="song-playlists has-more" tabIndex={0}>
             <span className="ellipsis" dir="auto">{names[0]}</span>
@@ -93,7 +93,23 @@ const SongRow = memo(function SongRow({
                 </span>
             </span>
             {hidesPlaylists ? <span className="song-playlists" /> : <PlaylistNames names={playlists} />}
-            <span className="song-time">{formatDuration(track.duration_ms)}</span>
+            <span className="song-end">
+                <span className="song-time">{formatDuration(track.duration_ms)}</span>
+                {/* Spotify has no page for a local file */}
+                {track.id && (
+                    <a
+                        className="song-link"
+                        href={`https://open.spotify.com/track/${track.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Open ${track.name} in Spotify`}
+                        title="Open in Spotify"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                )}
+            </span>
             {searchState === 'no-match' && (
                 <span className="song-actions" onClick={e => e.stopPropagation()}>
                     <a className="button" href={searchLink(track)} target="_blank" rel="noreferrer">

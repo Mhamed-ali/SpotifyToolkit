@@ -17,14 +17,18 @@ const awkward = () => library({
 
 const look = (page) => page.evaluate(() => document.documentElement.dataset.theme);
 
-test('The look follows the device until the user chooses one', async ({ app, page }) => {
-    await page.emulateMedia({ colorScheme: 'dark' });
+test('The look is dark until the user chooses another, and can follow the device', async ({ app, page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
     await app.start(library());
     expect(await look(page)).toBe('dark');
+    await app.openThemes();
+    await app.button('Same as this device').click();
+    expect(await look(page)).toBe('light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => look(page)).toBe('dark');
     await page.emulateMedia({ colorScheme: 'light' });
     await expect.poll(() => look(page)).toBe('light');
 
-    await app.openThemes();
     await app.button('Dark', { exact: true }).click();
     expect(await look(page)).toBe('dark');
     // The right look is there before any of the app has loaded
@@ -45,10 +49,12 @@ test('A theme is applied at once, and is there before the app on the next visit'
     const barColor = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
     await page.emulateMedia({ colorScheme: 'light' });
     await app.start(library());
-    expect(await skin()).toBe('classic');
+    expect([await skin(), await look(page)]).toEqual(['gallery', 'dark']);
+    await expect.poll(barColor).toBe('#000000');
     await app.openThemes();
     await expect(app.dialog.getByRole('radio')).toHaveCount(SKINS.length);
-    await expect(app.dialog.getByRole('radio', { name: 'Classic' })).toBeChecked();
+    await expect(app.dialog.getByRole('radio', { name: 'Gallery' })).toBeChecked();
+    await app.button('Light', { exact: true }).click();
     await app.dialog.getByText('Film poster').click();
     expect(await skin()).toBe('poster');
     await expect.poll(barColor).toBe('#ffc93c');
@@ -72,14 +78,35 @@ test('A theme is applied at once, and is there before the app on the next visit'
 test('A light or dark look from before there were themes stays, and an unknown theme is ignored', async ({ app, page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.start(library(), { storage: { toolkit_theme: '"light"', toolkit_skin: '"gone"' } });
-    expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toEqual({ theme: 'light', skin: 'classic' });
+    expect(await page.evaluate(() => ({ ...document.documentElement.dataset }))).toEqual({ theme: 'light', skin: 'gallery' });
 });
+
+for (const [saved, expected] of [
+    [['classic', 'device'], ['gallery', 'dark']],
+    [['classic', 'light'], ['gallery', 'light']],
+    [['hifi', 'device'], ['hifi', 'light']]
+]) {
+    test(`Gallery replaces only the old default: ${saved.join(', ')} becomes ${expected.join(', ')}`, async ({ app, page }) => {
+        const shown = () => page.evaluate(() => [document.documentElement.dataset.skin, document.documentElement.dataset.theme]);
+        await page.emulateMedia({ colorScheme: 'light' });
+        const [skin, theme] = saved.map(value => JSON.stringify(value));
+        await app.start(library(), { storage: { toolkit_skin: skin, toolkit_theme: theme } });
+        expect(await shown()).toEqual(expected);
+        // Who chooses Classic after that keeps it
+        await app.openThemes();
+        await app.dialog.getByText('Classic').click();
+        await app.button('Same as this device').click();
+        await page.reload();
+        await app.settled();
+        expect(await shown()).toEqual(['classic', 'light']);
+    });
+}
 
 test('Large covers are sharp on a sharp screen, and small ones stay small', async ({ app, page }) => {
     const images = [640, 300, 64].map(width => ({ url: `https://i.scdn.co/image/${width}`, width, height: width }));
     await page.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
     const withCover = song('With Cover', 'Adele', { album: { id: 'c', name: 'C', release_date: '2011', images } });
-    await app.start(library({ liked: [withCover] }));
+    await app.start(library({ liked: [withCover] }), inSkin('classic'));
     await app.go('All songs');
     const cover = app.row('With Cover').locator('.cover img');
     await expect(cover).toHaveAttribute('src', /64$/);
@@ -114,9 +141,10 @@ for (const [skin, colorScheme] of LOOKS) {
         await app.start(awkward(), inSkin(skin));
         await app.go('Duplicates');
         await page.getByText('How duplicates are found').click();
+        // The longest text a heading can have
+        await app.boxesToKeep.first().click();
         await app.playlistHeading(/^A playlist with a name/).click();
         await app.expectGoodLayout('the options for duplicates, and a closed playlist');
-        await app.button('Select all').click();
         await app.withSelection('Remove');
         await app.expectGoodLayout('the question to keep one copy');
         await page.keyboard.press('Escape');

@@ -16,4 +16,5 @@
 16: version 3.0: home page, unsorted songs, smart playlists, move, undo, light and dark look, tests for every screen, top artists and genres, shuffle, remaster options, fast return [done]
 17: insights dashboard with time ranges and explanations, clear read-only playlists, replaced songs stay replaced, list of dropped features [done]
 18: insights with one chart to explore (genre, decade, country, popularity, over time, calendar), large covers, last played, monthly recaps [done]
-19: duplicates listed by playlist, each playlist can be collapsed or selected as a whole [done]
+19: duplicates listed by playlist, each playlist can be collapsed, and its extra copies selected with one box [done]
+20: Gallery in dark is the default theme, and every song has a button that opens it in Spotify [done]

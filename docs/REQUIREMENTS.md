@@ -40,6 +40,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-2.5 (Honest Counts):** When Spotify does not return all songs of a playlist, the app shall name the playlist, say how many are missing, and offer to try again. It shall not compare such a playlist, or save its order.
 - **FR-2.6 (Refresh):** Users shall be able to load their library again without logging out.
 - **FR-2.7 (Fast Return):** On the next visit the app shall load only the playlists that changed, and show the others from the browser. It shall keep songs for at most a week, and remove them when the user logs out.
+- **FR-2.8 (Open in Spotify):** Each song in a list shall have a link that opens it in Spotify, in a new tab, without selecting the song. A local file has no page there, so it gets no link.
 
 ---
 
@@ -60,13 +61,13 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-4.3 (Per-List vs. Cross-List Scope):**
   - **Per-List (`per` — Default):** Detects duplicates only within the same playlist.
   - **Cross-List (`cross`):** Detects duplicates across all playlists in the active scope.
-  - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its songs are selected. A box in the heading selects all songs of the group that are shown, or none.
+  - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its extra copies are selected. A box in the heading selects all extra copies of the group that are shown, or none.
 - **FR-4.4 (Playable-First Smart Keep Strategy):**
   - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of the chosen strategy.
   - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).
 - **FR-4.5 (Safe Same-URI Deletion):** Spotify deletes every copy of a URI. The client shall add the preserved `KEEP` copies back right after each delete request, check that they are there, and move them to their old position. If that fails, it shall say so and offer the backup. Playlists the user cannot edit shall not take part in duplicate detection.
 - **FR-4.6 (Safe Changes):** Remove, Replace and Sync shall re-read the playlist and stop if it differs from what was loaded, save a backup before writing, and report only what Spotify confirmed. Nothing shall be ticked by default outside Duplicates, and a song in several playlists shall be removed only from the ones the user picks.
-- **FR-4.7 (Never the Last Copy by Accident):** When every copy of a duplicate song is selected, the remove dialog shall say for how many songs that is so, and keep the `KEEP` copy of each unless the user unticks that.
+- **FR-4.7 (Never the Last Copy by Accident):** In Duplicates, "Select all" and the box of a playlist shall select only the extra copies. The `KEEP` copy can only be selected by itself, and the count shall then name it. When every copy of a duplicate song is selected, the remove dialog shall say for how many songs that is so, and keep the `KEEP` copy of each unless the user unticks that.
 
 ---
 
@@ -127,8 +128,8 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-9.3 (Smart Playlists):** Users shall be able to save a view (All songs, Arabic songs, Unsorted or Insights, with its filters and playlists, except a country or a single day) as a playlist that stays up to date. The app shall show how many new songs fit, and add them with one tap. A song that the user took out shall not come back.
 - **FR-9.4 (Move):** Users shall be able to move the ticked songs to a new or existing playlist, and choose where they are taken out. Nothing shall be taken out before Spotify confirms that the songs arrived.
 - **FR-9.5 (Undo):** After every change the message shall offer **Undo**, which puts all playlists of that change back, takes out only what the change added, and keeps songs added since.
-- **FR-9.6 (Look):** The app shall follow the device's light or dark look until the user chooses one.
-- **FR-9.7 (Themes):** Users shall be able to choose between five themes under Settings, each light and dark. A choice shall be applied at once, remembered by the browser, and be there before the first paint. Classic is the theme until the user chooses another.
+- **FR-9.6 (Look):** The app shall be dark until the user chooses light, or the look of the device.
+- **FR-9.7 (Themes):** Users shall be able to choose between five themes under Settings, each light and dark. A choice shall be applied at once, remembered by the browser, and be there before the first paint. Gallery is the theme until the user chooses another. A browser that still had the old default, Classic, shall change to Gallery once.
 
 ---
 

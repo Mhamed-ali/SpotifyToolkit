@@ -709,7 +709,7 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
 
 .song {
     display: grid;
-    grid-template-columns: 18px 44px minmax(0, 5fr) minmax(0, 2fr) 48px;
+    grid-template-columns: 18px 44px minmax(0, 5fr) minmax(0, 2fr) 78px;
     align-items: center;
     gap: 0 14px;
     padding: 8px 10px;
@@ -820,6 +820,25 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
 
 .has-more:hover .tooltip, .has-more:focus .tooltip { display: grid; }
 .song:has(.has-more:hover), .song:has(.has-more:focus) { content-visibility: visible; }
+
+/* The times stay in line when a song has no link */
+.song-end {
+    display: grid;
+    grid-template-columns: 1fr 32px;
+    align-items: center;
+    gap: 4px;
+    margin-inline-end: -6px;
+}
+
+.song-link {
+    display: grid;
+    place-items: center;
+    height: 32px;
+    border-radius: var(--radius-small);
+    color: var(--muted);
+}
+
+.song-link:hover { background: var(--raised); color: var(--text); }
 
 .song-time {
     font-size: 14px;
@@ -1237,10 +1256,23 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
     .tooltip { inset-inline: 0 auto; }
     .song-actions { grid-column: 3 / -1; }
 
+    /* The link goes under the time, so that the title keeps its width */
+    .song-end {
+        grid-row: 1 / 3;
+        grid-column: 4;
+        grid-template-columns: 44px;
+        gap: 0;
+        margin-inline-end: -12px;
+    }
+
+    .song-end .song-time { padding-inline-end: 12px; }
+    .song-link { height: 44px; }
+
     /* As wide as the songs */
     .song-groups { --song-edge: 16px; }
     .song-group-head { margin-inline: -16px; border-inline: 0; border-radius: 0; }
     .song-group-head input { width: 22px; height: 22px; }
+    .song-group h2 .note { flex: 0 1 auto; max-width: 50%; text-align: end; }
 
     .selection-bar { justify-content: space-between; }
 

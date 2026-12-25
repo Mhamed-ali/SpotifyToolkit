@@ -11,4 +11,8 @@ export const SKINS = [
     { id: 'gallery', name: 'Gallery', text: 'Black, white and big covers', hasLargeCovers: true }
 ];
 
+/** The look until the user chooses one. index.html has it too, for the first paint. */
+export const DEFAULT_SKIN = 'gallery';
+export const DEFAULT_THEME = 'dark';
+
 export const findSkin = (id) => SKINS.find(skin => skin.id === id);

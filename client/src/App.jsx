@@ -296,8 +296,9 @@ function App() {
     );
 
     const duplicateStatus = workflow === 'duplicates' ? views.duplicateStatus : null;
-    const { isTicked, selected: selectedTracks, toggle: toggleTrack, tickAll, clear: clearTicks } = useTicks({ shownTracks, duplicateStatus });
-    const isAllSelected = shownTracks.length > 0 && selectedTracks.length === shownTracks.length;
+    const {
+        isTicked, selected: selectedTracks, summarize: summarizeTicks, toggle: toggleTrack, toggleAll, untickAll, clear: clearTicks
+    } = useTicks({ shownTracks, duplicateStatus });
     const duplicateOptions = workflow === 'duplicates' ? options : null;
     useEffect(clearTicks, [clearTicks, workflow, scopeIds, duplicateOptions, filters.arabicView]);
 
@@ -845,13 +846,11 @@ function App() {
                             isBusy={isBusy}
                             isReplacing={actions.running === 'replace'}
                             onReplaceAll={replaceAll}
-                            selectedCount={selectedTracks.length}
-                            shownCount={shownTracks.length}
-                            isAllSelected={isAllSelected}
-                            onToggleAll={() => tickAll(shownTracks, !isAllSelected)}
+                            ticks={summarizeTicks(shownTracks)}
+                            onToggleAll={() => toggleAll(shownTracks)}
                         />
                         {playlistGroups
-                            ? <PlaylistGroups key={listKey} groups={playlistGroups} onTickAll={tickAll} {...listProps} />
+                            ? <PlaylistGroups key={listKey} groups={playlistGroups} summarizeTicks={summarizeTicks} onToggleAll={toggleAll} {...listProps} />
                             : <SongList key={listKey} tracks={shownTracks} {...listProps} />}
                     </>
                 )}
@@ -866,7 +865,7 @@ function App() {
                         correctLabel={filters.arabicView === 'other' ? 'Arabic' : 'Not Arabic'}
                         onExport={() => setDialog({ type: 'export', items: selectedTracks })}
                         onRemove={canRemove ? openRemoveDialog : null}
-                        onClear={() => tickAll(shownTracks, false)}
+                        onClear={() => untickAll(shownTracks)}
                     />
                 )}
                 {previewTrack && <MiniPlayer track={previewTrack} onClose={() => setPreviewTrack(null)} />}

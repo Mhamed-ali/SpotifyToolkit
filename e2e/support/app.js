@@ -1,8 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect } from '@playwright/test';
 
-/** What the browser remembers when the user has chosen a theme. */
-export const inSkin = (id) => ({ storage: { toolkit_skin: JSON.stringify(id) } });
+/** What the browser remembers when the user has chosen a theme that is as light or dark as the device. */
+export const inSkin = (id) => ({
+    storage: { toolkit_skin: JSON.stringify(id), toolkit_theme: '"device"', toolkit_gallery_default: 'yes' }
+});
 
 const CORS = {
     'access-control-allow-origin': '*',
@@ -32,7 +34,8 @@ class App {
         });
         await page.route('**/health', route => route.fulfill({ json: { message: 'ok' } }));
         await page.route('**/login', route => route.fulfill({ contentType: 'text/html', body: 'Spotify login page' }));
-        await page.route('https://open.spotify.com/**', route => route.fulfill({ contentType: 'text/html', body: 'player' }));
+        // For the whole browser, because links to Spotify open in a new tab
+        await page.context().route('https://open.spotify.com/**', route => route.fulfill({ contentType: 'text/html', body: 'player' }));
         await page.route('https://api.spotify.com/**', async route => {
             const request = route.request();
             if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: CORS });
@@ -145,9 +148,14 @@ class App {
         return this.page.getByRole('main').getByRole('heading', { level: 2 }).getByRole('button', { name });
     }
 
-    /** The box in the heading of a playlist in Duplicates, which ticks all of its songs or none. */
+    /** The box in the heading of a playlist in Duplicates, which ticks all its extra copies or none. */
     playlistBox(name) {
-        return this.page.getByRole('main').getByRole('checkbox', { name: new RegExp(`^Select (all|none) in ${name}`) });
+        return this.page.getByRole('main').getByRole('checkbox', { name: new RegExp(`^Select (all extra copies|none) in ${name}`) });
+    }
+
+    /** The boxes of the songs marked "Keep" in Duplicates. */
+    get boxesToKeep() {
+        return this.page.getByRole('listitem').filter({ has: this.page.getByText('Keep', { exact: true }) }).getByRole('checkbox');
     }
 
     row(title) {

@@ -16,6 +16,7 @@ import { NO_CORRECTIONS, correct } from '../src/services/arabicCorrections.js';
 import { findLastCopies, planRemoval, planReplacements, sortUnavailable } from '../src/services/changePlans.js';
 import { DuplicateDetector } from '../src/services/DuplicateDetector.js';
 import { describeScan } from '../src/services/scanStatus.js';
+import { summarizeTicks } from '../src/services/tickSummary.js';
 import { NO_FILTERS, countByYearAdded, filterTracks, findUnsorted, groupByPlaylist, markArabic, mergeCopies } from '../src/services/trackViews.js';
 import { describeAgo, describeDate, extractReleaseYear, formatDuration, plural, toDay } from '../src/utils/formatters.js';
 import { pickImage } from '../src/utils/images.js';
@@ -379,6 +380,25 @@ test('Removing duplicates: finds the songs of which every copy is ticked', () =>
     assert.deepEqual(last(a2, a3, b2), []);
     assert.deepEqual(last(a1, a2, b1), []);
     assert.deepEqual([...findLastCopies(tracks, [])], []);
+});
+
+test('Select all: ticks only the extra copies in Duplicates, and every song in the other tools', () => {
+    const tracks = loaded('p', [song('a'), song('a'), song('a'), song('b'), song('b')]);
+    const { duplicateStatusMap } = DuplicateDetector.resolveDuplicateClusters(tracks, { scope: 'per' });
+    const [a1, a2, a3, b1, b2] = tracks;
+    const summary = (ticked, items = tracks, status = duplicateStatusMap) => {
+        const { targets, count, isAll, text } = summarizeTicks(items, item => ticked.includes(item), status);
+        return [targets.length, count, isAll, text];
+    };
+    assert.deepEqual(summarizeTicks(tracks, () => false, duplicateStatusMap).targets, [a2, a3, b2]);
+    assert.deepEqual(summary([a2]), [3, 1, false, '1 of 3 extra copies selected']);
+    assert.deepEqual(summary([a2, a3, b2]), [3, 3, true, '3 of 3 extra copies selected']);
+    assert.deepEqual(summary([a1, a2, a3, b2]), [3, 4, true, '3 of 3 extra copies and 1 to keep selected']);
+    assert.deepEqual(summary([b2], [b1, b2]), [1, 1, true, '1 of 1 extra copy selected']);
+    // A filter can hide the extra copies
+    assert.deepEqual(summary([], [a1]), [0, 0, false, '0 of 0 extra copies selected']);
+    assert.deepEqual(summary([a1, a2], tracks, null), [5, 2, false, '2 of 5 selected']);
+    assert.deepEqual(summary(tracks, tracks, null), [5, 5, true, '5 of 5 selected']);
 });
 
 test('Replacing: in a bulk replace only exact matches start ticked', () => {

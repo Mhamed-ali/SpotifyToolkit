@@ -6,16 +6,27 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0d1311" />
+    <meta name="theme-color" content="#000000" />
     <meta name="apple-mobile-web-app-title" content="Toolkit" />
     <meta name="description" content="Find Arabic songs, clean up duplicates, sort what you liked, and keep Spotify playlists up to date." />
     <title>Spotify Toolkit</title>
     <script>
+      // Classic was the default before Gallery, and browsers saved it without the user choosing it. So it gives
+      // way to Gallery once. A light or dark look that the user chose stays, and so does every other theme.
+      if (!localStorage.getItem('toolkit_gallery_default')) {
+        if ((localStorage.getItem('toolkit_skin') || '"classic"') === '"classic"') {
+          localStorage.removeItem('toolkit_skin')
+          if (localStorage.getItem('toolkit_theme') === '"device"') localStorage.removeItem('toolkit_theme')
+        }
+        localStorage.setItem('toolkit_gallery_default', 'yes')
+      }
+    </script>
+    <script>
       // Sets the look before the first paint. useTheme.js keeps it up to date from then on.
-      var theme = (localStorage.getItem('toolkit_theme') || '').replace(/"/g, '')
-      if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      var theme = (localStorage.getItem('toolkit_theme') || 'dark').replace(/"/g, '')
+      if (theme === 'device') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       document.documentElement.dataset.theme = theme
-      document.documentElement.dataset.skin = (localStorage.getItem('toolkit_skin') || 'classic').replace(/"/g, '')
+      document.documentElement.dataset.skin = (localStorage.getItem('toolkit_skin') || 'gallery').replace(/"/g, '')
     </script>
   </head>
   <body>

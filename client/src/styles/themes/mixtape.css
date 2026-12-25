@@ -340,7 +340,7 @@
 
     .song {
         counter-increment: song;
-        grid-template-columns: 18px 26px 40px minmax(0, 5fr) minmax(0, 2fr) 48px;
+        grid-template-columns: 18px 26px 40px minmax(0, 5fr) minmax(0, 2fr) 78px;
         gap: 0 16px;
         padding: 7px 18px;
         contain-intrinsic-size: auto 57px;
@@ -394,7 +394,7 @@
         font-size: 14px;
     }
 
-    .ticked :is(.song-sub, .song-playlists, .song-time, .note) {
+    .ticked :is(.song-sub, .song-playlists, .song-time, .song-link, .note) {
         color: var(--text);
     }
 

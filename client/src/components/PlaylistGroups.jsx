@@ -4,27 +4,27 @@ import SongList from './SongList';
 
 const NOTHING = [];
 
-/** The name of a playlist, which closes and opens its songs, after a box that ticks all of them or none. */
-function GroupHeading({ name, count, selectedCount, isOpen, onToggle, onTickAll }) {
-    const isAllSelected = selectedCount === count;
-    const action = `${isAllSelected ? 'Select none' : 'Select all'} in ${name}`;
+/** The name of a playlist, which closes and opens its songs, after a box that ticks all its extra copies or none. */
+function GroupHeading({ name, ticks, isOpen, onToggle, onToggleAll }) {
+    const action = `${ticks.isAll ? 'Select none' : 'Select all extra copies'} in ${name}`;
     return (
         <div className="song-group-head">
             <label title={action}>
                 <input
                     type="checkbox"
-                    checked={isAllSelected}
+                    checked={ticks.isAll}
                     ref={box => {
-                        if (box) box.indeterminate = selectedCount > 0 && !isAllSelected;
+                        if (box) box.indeterminate = ticks.count > 0 && !ticks.isAll;
                     }}
-                    onChange={() => onTickAll(!isAllSelected)}
+                    disabled={ticks.targets.length === 0 && ticks.count === 0}
+                    onChange={onToggleAll}
                     aria-label={action}
                 />
             </label>
             <h2>
                 <button type="button" aria-expanded={isOpen} onClick={onToggle}>
                     <span className="grow" dir="auto">{name}</span>
-                    <span className="note">{selectedCount.toLocaleString()} of {count.toLocaleString()} selected</span>
+                    <span className="note">{ticks.text}</span>
                 </button>
             </h2>
         </div>
@@ -34,12 +34,12 @@ function GroupHeading({ name, count, selectedCount, isOpen, onToggle, onTickAll 
 /**
  * The songs of the open tool under the name of their playlist. Each playlist can be closed. The songs of a
  * closed one stay ticked, so its heading says how many are. `groups` comes from groupByPlaylist, and
- * `listProps` are those of SongList. `onTickAll(tracks, isOn)` ticks the songs of one playlist.
+ * `listProps` are those of SongList. `summarizeTicks(tracks)` and `onToggleAll(tracks)` come from useTicks.
  */
-function PlaylistGroups({ groups, isTicked, onTickAll, ...listProps }) {
+function PlaylistGroups({ groups, summarizeTicks, onToggleAll, ...listProps }) {
     const [closedIds, setClosedIds] = useState(() => new Set());
 
-    if (groups.length === 0) return <SongList tracks={NOTHING} isTicked={isTicked} {...listProps} />;
+    if (groups.length === 0) return <SongList tracks={NOTHING} {...listProps} />;
 
     const isAllClosed = groups.every(({ playlist }) => closedIds.has(playlist.id));
     const toggle = (id) => setClosedIds(prev => {
@@ -67,13 +67,12 @@ function PlaylistGroups({ groups, isTicked, onTickAll, ...listProps }) {
                     <section key={playlist.id} className="song-group">
                         <GroupHeading
                             name={playlist.name || 'Untitled playlist'}
-                            count={tracks.length}
-                            selectedCount={tracks.filter(isTicked).length}
+                            ticks={summarizeTicks(tracks)}
                             isOpen={isOpen}
                             onToggle={() => toggle(playlist.id)}
-                            onTickAll={isOn => onTickAll(tracks, isOn)}
+                            onToggleAll={() => onToggleAll(tracks)}
                         />
-                        {isOpen && <SongList tracks={tracks} isTicked={isTicked} hidesPlaylists {...listProps} />}
+                        {isOpen && <SongList tracks={tracks} hidesPlaylists {...listProps} />}
                     </section>
                 );
             })}

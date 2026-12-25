@@ -13,7 +13,7 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 | **Home** | The library at a glance: how much is Arabic, what needs tidying up (extra copies, songs that no longer play, liked songs in no playlist), songs added each year, and recent changes with **Undo**. |
 | **All songs** | Every song in the chosen playlists, each of them once, with search, filters by date added, and sorting. One playlist can be sorted or shuffled for good: songs are only moved, so they keep the date they were added. |
 | **Arabic songs** | Finds Arabic songs by script, Arabic words in Latin letters, known artists and Spotify's genres. Corrections are remembered, for a song or for everything by its artist. Strict mode leaves out English songs by Arabic artists. |
-| **Duplicates** | Finds extra copies within each playlist or across playlists: the same track, or the same title, artist and length. You choose whether a remaster is a copy, and which copy stays: the first added, last added, most popular or original release. The copy that plays is always kept. Copies within each playlist are listed by playlist, and each playlist can be collapsed, or selected as a whole. When every copy of a song is selected, Remove keeps one unless you say otherwise. |
+| **Duplicates** | Finds extra copies within each playlist or across playlists: the same track, or the same title, artist and length. You choose whether a remaster is a copy, and which copy stays: the first added, last added, most popular or original release. The copy that plays is always kept. Copies within each playlist are listed by playlist, and each playlist can be collapsed. One box selects all the extra copies in a playlist, or none. When every copy of a song is selected, Remove keeps one unless you say otherwise. |
 | **Unsorted** | Liked songs that are in none of your own playlists, ready to be saved or moved into one. |
 | **Smart playlists** | Playlists that remember what belongs in them, such as "Arabic songs, added this year". One tap adds the new songs that fit. A song that you take out does not come back. |
 | **Compare** | What one playlist has and another does not, what both have, or both together. Adds what is missing with one tap. |
@@ -24,9 +24,11 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **For every change:** the playlist is read again first, a backup is saved, only what Spotify confirmed is reported, and **Undo** puts it back. The last 40 backups can be saved to a file and used in another browser.
 
+**On every song:** the cover plays it, and the button at the end opens it in Spotify.
+
 **Opening again is fast:** the browser remembers the songs of playlists that did not change since the last visit. Logging out removes them.
 
-**Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. Choose one under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen.
+**Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. The app starts in Gallery, dark. Choose another under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen.
 
 ---
 

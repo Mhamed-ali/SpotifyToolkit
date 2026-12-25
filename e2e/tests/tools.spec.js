@@ -137,7 +137,7 @@ test('Duplicates: the options decide what counts as a copy', async ({ app }) => 
     await app.start(library({ liked: [YELLOW], playlists: { Mix: [YELLOW, remaster], Party: [YELLOW] } }));
     await app.go('Duplicates');
     await expect(app.titles).toHaveText(['Yellow', 'Yellow - 2011 Remaster']);
-    await expect(app.page.getByTestId('selected')).toHaveText('1 of 2 selected');
+    await expect(app.page.getByTestId('selected')).toHaveText('1 of 1 extra copy selected');
 
     await app.page.getByText('How duplicates are found').click();
     await app.button('Same track').click();
@@ -157,24 +157,26 @@ test('Duplicates: copies in each playlist are listed by playlist, and a playlist
     }));
     await app.go('Duplicates');
     const headings = page.getByRole('main').getByRole('heading', { level: 2 });
-    await expect(headings).toHaveText([/^Liked Songs1 of 2 selected$/, /^Mix2 of 3 selected$/, /^Calm1 of 2 selected$/]);
+    await expect(headings).toHaveText([
+        /^Liked Songs1 of 1 extra copy selected$/, /^Mix2 of 2 extra copies selected$/, /^Calm1 of 1 extra copy selected$/
+    ]);
     await expect(app.titles).toHaveText(['Hello', 'Hello', 'Yellow', 'Yellow', 'Yellow', 'Nour El Ain', 'Nour El Ain']);
 
     // A closed playlist keeps its ticks, also when the list changes
     await app.playlistHeading('Mix').click();
     await expect(app.playlistHeading('Mix')).toHaveAttribute('aria-expanded', 'false');
     await expect(app.titles).toHaveText(['Hello', 'Hello', 'Nour El Ain', 'Nour El Ain']);
-    await expect(page.getByTestId('selected')).toHaveText('4 of 7 selected');
+    await expect(page.getByTestId('selected')).toHaveText('4 of 4 extra copies selected');
     await page.getByLabel('Search songs').fill('nothing like this');
     await expect(page.getByText('No songs match these filters.')).toBeVisible();
     await page.getByLabel('Search songs').fill('yellow');
-    await expect(headings).toHaveText([/^Mix2 of 3 selected$/]);
+    await expect(headings).toHaveText([/^Mix2 of 2 extra copies selected$/]);
     await expect(app.titles).toHaveCount(0);
     await page.getByLabel('Search songs').fill('');
-    await app.button('Select all').click();
-    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
     await app.button('Select none').click();
-    await expect(app.playlistHeading('Mix')).toContainText('0 of 3 selected');
+    await expect(app.playlistHeading('Mix')).toContainText('0 of 2 extra copies selected');
+    await app.button('Select all').click();
+    await expect(app.playlistHeading('Mix')).toContainText('2 of 2 extra copies selected');
 
     await app.button('Collapse all').click();
     await expect(app.titles).toHaveCount(0);
@@ -204,26 +206,40 @@ test('Duplicates: the extra copies in a closed playlist are removed too, as its 
     expect(app.spotify.names('Calm')).toEqual(['Nour El Ain']);
 });
 
-test('Duplicates: all songs of one playlist can be selected and deselected', async ({ app, page }) => {
+test('Duplicates: one box selects the extra copies in a playlist, and never the copy to keep', async ({ app, page }) => {
     await app.start(library({ liked: [], playlists: { Mix: [YELLOW, NOSS, YELLOW, YELLOW], Calm: [NOUR, NOUR] } }));
     await app.go('Duplicates');
+    const ticks = () => page.getByRole('listitem').getByRole('checkbox').evaluateAll(boxes => boxes.map(box => box.checked));
     const isMixed = () => app.playlistBox('Mix').evaluate(box => box.indeterminate);
-    expect(await isMixed()).toBe(true);
-    await app.playlistBox('Mix').click();
-    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
     await expect(app.playlistBox('Mix')).toBeChecked();
-    expect(await isMixed()).toBe(false);
-    await expect(app.playlistHeading('Calm')).toContainText('1 of 2 selected');
+    expect(await ticks()).toEqual([false, true, true, false, true]);
+
     await app.playlistBox('Mix').click();
-    await expect(app.playlistHeading('Mix')).toContainText('0 of 3 selected');
+    await expect(app.playlistHeading('Mix')).toContainText('0 of 2 extra copies selected');
+    await expect(app.playlistHeading('Calm')).toContainText('1 of 1 extra copy selected');
+    await expect(page.getByTestId('selected')).toHaveText('1 of 3 extra copies selected');
     await expect(app.playlistBox('Mix')).not.toBeChecked();
     expect(await isMixed()).toBe(false);
-    await expect(page.getByTestId('selected')).toHaveText('1 of 5 selected');
+    await app.playlistBox('Mix').click();
+    await expect(app.playlistBox('Mix')).toBeChecked();
+    expect(await ticks()).toEqual([false, true, true, false, true]);
+    await app.button('Select none').click();
+    await app.button('Select all').click();
+    expect(await ticks()).toEqual([false, true, true, false, true]);
+
+    // The copy to keep is only selected by itself, and then the heading says so
+    await app.boxesToKeep.first().click();
+    await expect(app.playlistHeading('Mix')).toContainText('2 of 2 extra copies and 1 to keep selected');
+    await app.playlistBox('Mix').click();
+    expect(await ticks()).toEqual([false, false, false, false, true]);
+    await app.boxesToKeep.first().click();
+    expect(await isMixed()).toBe(true);
+    await app.boxesToKeep.first().click();
 
     // It works on a closed playlist, and does not open it
     await app.playlistHeading('Mix').click();
     await app.playlistBox('Mix').click();
-    await expect(app.playlistHeading('Mix')).toContainText('3 of 3 selected');
+    await expect(app.playlistHeading('Mix')).toContainText('2 of 2 extra copies selected');
     await expect(app.titles).toHaveText(['Nour El Ain', 'Nour El Ain']);
 });
 
@@ -239,8 +255,7 @@ test('Duplicates: with every copy selected, one of each stays unless the user sa
     await app.button('Cancel').click();
 
     await app.playlistBox('Calm').click();
-    await app.playlistBox('Calm').click();
-    await app.playlistBox('Mix').click();
+    await app.boxesToKeep.first().click();
     await app.withSelection('Remove');
     await expect(app.dialog).toContainText('You selected every copy of 1 song.');
     await expect(keepOne).toBeChecked();
@@ -249,7 +264,7 @@ test('Duplicates: with every copy selected, one of each stays unless the user sa
     await expect(app.toast).toContainText('Removed 2 songs');
     expect(app.spotify.names('Mix')).toEqual(['Yellow', 'Ah W Noss']);
 
-    await app.button('Select all').click();
+    await app.boxesToKeep.click();
     await app.withSelection('Remove');
     await keepOne.uncheck();
     await expect(remove).toHaveText('Remove 2 from 1 playlist');
@@ -724,6 +739,20 @@ test('Ticks stay while searching and sorting, and go when the tool changes', asy
     await app.tick('Yellow');
     await app.go('Arabic songs');
     await expect(app.selectionBar).toHaveCount(0);
+});
+
+test('Every song opens in Spotify, except a local file', async ({ app, page }) => {
+    const local = song('My recording', 'Me', { id: null, uri: 'spotify:local:me::my+recording:120', is_local: true });
+    await app.start(library({ liked: [YELLOW], playlists: { Mix: [YELLOW, YELLOW, local] } }));
+    await app.go('All songs');
+    const popup = page.waitForEvent('popup');
+    await page.getByRole('link', { name: 'Open Yellow in Spotify' }).click();
+    await expect(await popup).toHaveURL(`https://open.spotify.com/track/${YELLOW.id}`);
+    // The song is not selected
+    await expect(app.selectionBar).toHaveCount(0);
+    await expect(app.row('My recording').getByRole('link')).toHaveCount(0);
+    await app.go('Duplicates');
+    await expect(page.getByRole('link', { name: 'Open Yellow in Spotify' })).toHaveCount(2);
 });
 
 test('A library of thousands of songs loads, and shows its list in parts', async ({ app }) => {

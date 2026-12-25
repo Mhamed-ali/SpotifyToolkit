@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { SKINS, findSkin } from '../config/skins';
+import { DEFAULT_SKIN, DEFAULT_THEME, findSkin } from '../config/skins';
 import { useSavedState } from './useSavedState';
 
 const THEMES = ['device', 'light', 'dark'];
@@ -17,8 +17,8 @@ const subscribe = (onChange) => {
  * both before the first paint.
  */
 export const useTheme = () => {
-    const [theme, setTheme] = useSavedState('toolkit_theme', saved => (THEMES.includes(saved) ? saved : 'device'));
-    const [skin, setSkin] = useSavedState('toolkit_skin', saved => (findSkin(saved) ?? SKINS[0]).id);
+    const [theme, setTheme] = useSavedState('toolkit_theme', saved => (THEMES.includes(saved) ? saved : DEFAULT_THEME));
+    const [skin, setSkin] = useSavedState('toolkit_skin', saved => findSkin(saved)?.id ?? DEFAULT_SKIN);
     const isDeviceDark = useSyncExternalStore(subscribe, () => darkDevice.matches);
     const look = theme === 'device' ? (isDeviceDark ? 'dark' : 'light') : theme;
 

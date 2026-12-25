@@ -49,11 +49,11 @@ function ReplacementButtons({ search, isBusy, isReplacing, onReplaceAll }) {
 
 /**
  * `order` is how to save the order of the open playlist, as `{ label, onSave }`, or null when the
- * list on screen is not one playlist that the user can change.
+ * list on screen is not one playlist that the user can change. `ticks` comes from summarizeTicks.
  */
 const SongToolbar = forwardRef(function SongToolbar({
     filters, onChangeFilters, genreName, arabicCounts, sortBy, onChangeSort, hasPopularity, canShuffle, order,
-    replacementSearch, isBusy, isReplacing, onReplaceAll, selectedCount, shownCount, isAllSelected, onToggleAll
+    replacementSearch, isBusy, isReplacing, onReplaceAll, ticks, onToggleAll
 }, ref) {
     // A chart can choose a year or a month that is not in the list
     const addedOptions = ADDED_OPTIONS.some(({ value }) => value === filters.added)
@@ -122,12 +122,10 @@ const SongToolbar = forwardRef(function SongToolbar({
             )}
 
             <div className="toolbar-row">
-                <Button kind="quiet" onClick={onToggleAll} disabled={shownCount === 0}>
-                    {isAllSelected ? 'Select none' : 'Select all'}
+                <Button kind="quiet" onClick={onToggleAll} disabled={ticks.targets.length === 0 && ticks.count === 0}>
+                    {ticks.isAll ? 'Select none' : 'Select all'}
                 </Button>
-                <span className="note" data-testid="selected">
-                    {selectedCount.toLocaleString()} of {shownCount.toLocaleString()} selected
-                </span>
+                <span className="note" data-testid="selected">{ticks.text}</span>
                 <span className="toolbar-end">
                     {(canShuffle || isShuffled) && (
                         <Button icon={Shuffle} onClick={() => onChangeSort(createShuffle())} disabled={isBusy}>

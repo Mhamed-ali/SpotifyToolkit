@@ -335,7 +335,7 @@
 
     @media (min-width: 861px) {
         .song {
-            grid-template-columns: 18px 32px minmax(0, 7fr) minmax(0, 2fr) 56px;
+            grid-template-columns: 18px 32px minmax(0, 7fr) minmax(0, 2fr) 86px;
             padding: 3px 10px;
             contain-intrinsic-size: auto 39px;
         }
