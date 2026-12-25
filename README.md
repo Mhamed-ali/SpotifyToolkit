@@ -32,17 +32,28 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **Look:** five themes (Classic, Hi-fi, Film poster, Mixtape and Gallery), each of them light, dark, or the same as the device. The app starts in Gallery, dark. Choose another under Settings, Theme. On phones there are tabs at the bottom, and the app can be added to the home screen.
 
+**About the site:** below the login, and from the footer of Home, there are answers to frequent questions, a privacy policy and a contact form. The form stays off until it has a key, see part 3.10 of the [Architecture](./docs/ARCHITECTURE.md).
+
 ---
 
 ## 🚀 Start
 
+**The first time,** the server needs an app of your own at Spotify:
+
+1. Create one in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), with `https://127.0.0.1:8888/callback` as its redirect URI. Spotify does not accept `localhost`.
+2. Copy `server/.env.example` to `server/.env`, and fill in the client ID and secret of that app.
+3. Run `npm run install:all`, for the server, the client and the screen tests.
+
+**Every time:**
+
 ```bash
-npm run install:all     # server, client and screen tests
 npm run server          # in one terminal
 npm run client          # in another
 ```
 
-On Windows, `start_app.bat` starts both.
+On Windows, `start_app.bat` starts both. Then open `https://127.0.0.1:5173`. The browser warns about the certificate, because the computer made it itself.
+
+To log in from a phone too, use the computer's address in the network instead of `127.0.0.1`, in the Dashboard and in both addresses in `server/.env`. Both must have the same host, or the login fails.
 
 ## ✅ Tests
 

@@ -60,8 +60,11 @@ client/src/
 │   ├── Ranking, RankChange       # Top artists and genres, and what moved
 │   ├── SongToolbar, SongList, SongRow, SelectionBar   # The list, and what to do with ticked songs
 │   ├── PlaylistGroups            # The list by playlist, for duplicates within each playlist
+│   ├── PageHeader, Notices, ScanBar, Toast, MiniPlayer, ChangeText   # Around the tools: titles, what did not load, progress, messages, the player
+│   ├── LoginScreen, InfoScreen   # Before the login, and the pages about the site after it
+│   ├── welcome/                  # Parts of those two: points, questions, contact form, privacy policy, footer
 │   ├── Button, SegmentedControl, Modal                # Building blocks
-│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme
+│   └── dialogs/                  # Save (and Move), Export, Remove, Replace, Backups, Link, Correct, Theme, Soon
 ├── hooks/
 │   ├── useLibrary.js             # Login, profile and the list of playlists
 │   ├── useTrackStore.js          # The songs of every playlist loaded so far, and what is missing
@@ -72,7 +75,7 @@ client/src/
 │   ├── useSmartPlaylists.js      # The rules of smart playlists
 │   ├── useReplacementSearch.js   # Playable versions of unavailable songs
 │   ├── useTopTracks.js           # Top songs, artists and genres, and recently played
-│   ├── useTheme.js, useIsPhone.js, useDialogFocus.js
+│   ├── useTheme.js, useIsPhone.js, useDialogFocus.js, useHash.js
 │   └── useCorrections.js, useSavedState.js, useToast.js
 ├── services/
 │   ├── auth.service.js           # The access token, in memory only, and its renewal
@@ -84,6 +87,7 @@ client/src/
 │   ├── playlistOrder.js          # Sorting and shuffling. Save this order only ever moves songs
 │   ├── playlistBackups.js        # Backups in the browser, grouped by change, and as a file
 │   ├── changePlans.js            # What the Remove and Replace dialogs show, and then run
+│   ├── tickSummary.js            # What "Select all" and the box of a playlist tick, and how much of it is ticked
 │   ├── smartPlaylists.js         # Rules, and which new songs fit them
 │   ├── trackViews.js             # Merging copies, marking Arabic songs, unsorted songs, filtering and sorting
 │   ├── filters/ArabicDetector.js # Whether a song is Arabic, and why
@@ -94,11 +98,12 @@ client/src/
 │   ├── analysis.utils.js         # Top artists, decades, genre groups, compare, replacement matching
 │   ├── ExcelExporter.js          # What an Excel file holds: columns, sheets and their names
 │   ├── excelFile.js              # Writes the .xlsx file. Holds the Excel library, so it loads only when it is needed
+│   ├── contact.service.js        # Sends the contact form to Web3Forms
 │   └── scanStatus.js             # The text and percentage of the loading bar
-├── styles/                       # tokens (colors, light and dark), base, layout, components
+├── styles/                       # tokens (colors, light and dark), base, layout, components, welcome
 │   └── themes/                   # What each theme changes: hifi, poster, mixtape, gallery
 ├── providers/ProviderFactory.js  # The Spotify functions the app uses, and link parsing
-├── config/                       # Tools, themes (skins.js), and the settings that the browser remembers
+├── config/                       # Tools, themes (skins.js), the maker and pages of the site (site.js), and the settings that the browser remembers
 ├── models/Playlist.js            # Liked Songs as a playlist, and who can edit what
 └── utils/                        # Dates and durations, comparing titles, downloads, log
 ```
@@ -107,7 +112,7 @@ client/src/
 
 **Themes:** in the code a theme is a *skin*, because `theme` is light or dark. `<html>` has both as `data-skin` and `data-theme`. The default is Gallery in dark, set in `config/skins.js` and `index.html`. Classic is `styles/tokens.css` alone. Every other skin is one file in `styles/themes/` that replaces the colors and fonts and restyles what makes it different; the components are the same. A browser loads only the fonts of the chosen skin. To add one: a line in `config/skins.js`, a file in `styles/themes/`, and its imports in `main.jsx`. The screen tests then check it on every screen, light and dark.
 
-**What the browser stores** (localStorage): options (`toolkit_options`), light or dark (`toolkit_theme`), the theme (`toolkit_skin`), whether the old default theme has given way to Gallery (`toolkit_gallery_default`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`) corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). The songs of the last visit, and the genres and countries of their artists, are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
+**What the browser stores** (localStorage): options (`toolkit_options`), light or dark (`toolkit_theme`), the theme (`toolkit_skin`), whether the old default theme has given way to Gallery (`toolkit_gallery_default`), Excel columns (`toolkit_export_fields`), backups (`toolkit_backups_<user>`), smart playlist rules (`toolkit_smart_<user>`), corrections (`toolkit_arabic_corrections_<user>`) and the last rankings (`toolkit_rankings_<user>`). During a login, also the tool or playlist link to open after it (`pending_workflow`, `pending_playlist_link`). The songs of the last visit, whether they still play, and the genres and countries of their artists, are in IndexedDB (`toolkit_songs`) until the user logs out. Never tokens.
 
 ---
 
@@ -150,6 +155,8 @@ Titles with letters that only Persian, Urdu or Kurdish use are not counted as Ar
    - Any playable copy automatically sorts ahead of any locked/unplayable copy, guaranteeing the working version is marked **`KEEP`** and the broken/delisted version is marked **`REMOVE`**.
 3. **Occurrence-Safe Deletion:**
    - When deleting duplicates from a playlist where the `KEEP` and `REMOVE` copies share the exact same Spotify URI, `playlistChanges.js` adds the preserved copies back after each delete request and moves them to their old position. A backup is saved first (`playlistBackups.js`).
+4. **Never the Last Copy by Accident:**
+   - "Select all" and the box of a playlist tick only the extra copies (`tickSummary.js`). When the user ticked every copy of a song, `findLastCopies` (`changePlans.js`) finds the one to keep, and the Remove dialog leaves it out unless the user says otherwise.
 
 ---
 
@@ -162,19 +169,20 @@ flowchart TD
     DEAD["🔒 Locked / Unavailable Track\n(isTrackUnplayableOrLocal === true)"]
     S1["Stage 1: Local Library Cross-Match (0 API Calls)\nScan all playable songs loaded so far"]
     S2["Stage 2: Spotify ISRC Master Search\nGET /v1/search?type=track&market=from_token&q=isrc:{isrc}"]
-    S3["Stage 3: Fuzzy Title + Artist + Duration (±3s) Search\nGET /v1/search?type=track&market=from_token&q=title artists"]
-    MATCH["findBestPlayableReplacement()\nTier 3: Exact ISRC • Tier 2: Title+Artist ±3s • Tier 1: Shared Artist ±5s"]
-    SWAP["⚡ 1-Click Replace\n1. Add new playable URI to Playlist / Liked Songs\n2. Remove dead URI from Playlist / Liked Songs"]
+    S3["Stage 3: Title + Artist Search, up to 3 requests\nGET /v1/search?type=track&market=from_token&q=...\nTitle and artists, then title and guests, then the title alone"]
+    MATCH["findBestPlayableReplacement()\nTier 3: Exact ISRC • Tier 2: Title+Artist ±3s\nTier 1: Similar Title+Shared Artist • Tier 0.5: Same Title, Other Artist"]
+    SWAP["⚡ Replace, after the user approves\n1. Add new playable URI to Playlist / Liked Songs\n2. Remove dead URI from Playlist / Liked Songs"]
 
     DEAD --> S1
     S1 -->|"Found in Library"| MATCH
-    S1 -->|"Not in Local Cache"| S2
+    S1 -->|"No Exact Match in Library"| S2
     S2 -->|"No ISRC or No Match"| S3
     S2 -->|"Candidate Tracks"| MATCH
     S3 -->|"Candidate Tracks"| MATCH
     MATCH --> SWAP
 ```
 
+- **Only tiers 2 and 3 are the same song** (`isExact`). The user has to tick anything else in the Replace dialog, because it may be another version or another song.
 - **A failed check is not "plays".** `useTrackStore.js` keeps the songs that Spotify could not be asked about in `uncheckedIds`, and the last answers in IndexedDB.
 - **A failed search is not "no match".** `resolveSpotifyTrackReplacement` returns `null` only when Spotify answered and had nothing, and throws when a request failed.
 - **Read-only playlists:** `planReplacements` keeps the playlists the user cannot edit apart (`lockedPlaylists`). A song that is in no editable playlist goes to Liked Songs, through the same checked and undoable change as any other song that is added.

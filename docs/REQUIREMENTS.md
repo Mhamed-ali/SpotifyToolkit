@@ -7,7 +7,7 @@
 
 ## 1. Product Vision & Scope
 
-**Spotify Toolkit 3.0** is a stateless, privacy-first web application that empowers Spotify users to deeply analyze, deduplicate, split, compare, and repair their music library (including `♥ Liked Songs` and all personal/collaborative playlists) using **100% real, non-deprecated Spotify Web APIs**.
+**Spotify Toolkit 3.0** is a stateless, privacy-first web application that empowers Spotify users to deeply analyze, deduplicate, split, compare, and repair their music library (including `♥ Liked Songs` and all personal/collaborative playlists) using **100% real, non-deprecated Spotify Web APIs**. The only other source of music data is Wikidata, for the countries of artists.
 
 What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 
@@ -53,7 +53,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-3.1 (Detection):** `ArabicDetector.js` shall classify tracks by Arabic script, Arabic words in Latin letters, known artists, and Spotify's artist genres, matched by whole words. Persian, Urdu and Kurdish titles shall not count as Arabic script. Words and names that other languages use too shall need a second sign or a genre that fits.
 - **FR-3.2 (Strict Arabic Extraction Toggle):** When enabled, detection shall ignore artist name script and Spotify artist genres, relying strictly on Track Title or explicitly curated Arabic artists so purely English songs by Arabic artists are excluded.
 - **FR-3.3 (Counts):** The menu shall always show the counts for the whole library, and the title of a tool the count for the chosen playlists.
-- **FR-3.4 (Accurate Empty-Playlist State):** When a selected playlist finishes loading with `0` Arabic matches, the workspace shall say so, with the number of tracks scanned.
+- **FR-3.4 (Accurate Empty-Playlist State):** When a selected playlist finishes loading with `0` Arabic matches, the workspace shall say so and name the playlist, and **Not Arabic** shall show the number of songs that were looked at.
 - **FR-3.5 (Corrections):** Users shall be able to see the songs that were left out, and mark a song, or everything by its artist, as Arabic or not. The browser shall remember this per user, and it shall win over the detection.
 
 ---
@@ -69,18 +69,18 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - With `per` and more than one playlist in scope, the list shall be grouped by playlist, in the order of the menu. Each group can be collapsed, and all of them at once. Collapsing changes no ticks, so the heading of a group shall always say how many of its extra copies are selected. A box in the heading selects all extra copies of the group that are shown, or none.
 - **FR-4.4 (Playable-First Smart Keep Strategy):**
   - Within every duplicate cluster, playable tracks (`!isTrackUnplayableOrLocal(item)`) **must always take precedence over unplayable/locked tracks**, regardless of the chosen strategy.
-  - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge) and which copies are marked `REMOVE` (red badge, pre-selected for 1-click deletion).
+  - Among equally playable copies, the user's chosen strategy (first added, last added, most popular, or the original release, which is the earliest one that is not a remaster) determines which single copy is marked `KEEP` (green badge **Keep**) and which copies are marked `REMOVE` (red badge **Extra copy**, ticked from the start).
 - **FR-4.5 (Safe Same-URI Deletion):** Spotify deletes every copy of a URI. The client shall add the preserved `KEEP` copies back right after each delete request, check that they are there, and move them to their old position. If that fails, it shall say so and offer the backup. Playlists the user cannot edit shall not take part in duplicate detection.
-- **FR-4.6 (Safe Changes):** Remove, Replace and Sync shall re-read the playlist and stop if it differs from what was loaded, save a backup before writing, and report only what Spotify confirmed. Nothing shall be ticked by default outside Duplicates, and a song in several playlists shall be removed only from the ones the user picks.
+- **FR-4.6 (Safe Changes):** Every change to a playlist shall read it again first, save a backup before writing, and report only what Spotify confirmed. Remove, Replace and **Save this order** shall stop if the playlist differs from what was loaded. Add, Move and Sync shall add only what the playlist does not have by then. Liked Songs has no order and no copies, so songs can be taken out of it without that check. Nothing shall be ticked by default outside Duplicates, and a song in several playlists shall be removed only from the ones the user picks.
 - **FR-4.7 (Never the Last Copy by Accident):** In Duplicates, "Select all" and the box of a playlist shall select only the extra copies. The `KEEP` copy can only be selected by itself, and the count shall then name it. When every copy of a duplicate song is selected, the remove dialog shall say for how many songs that is so, and keep the `KEEP` copy of each unless the user unticks that.
 
 ---
 
 ### FR-5: Workflow 3 — 🔀 Playlist Compare & Sync (`compare`)
 - **FR-5.1 (Dual Playlist Selectors):** Users shall select any **Playlist A (Source)** and **Playlist B (Target)** (including `♥ Liked Songs`) and switch between:
-  - **Only in A (`A − B`):** Tracks in A missing from B.
-  - **Shared Overlap (`A ∩ B`):** Tracks present in both A and B.
-  - **Combined Union (`A ∪ B`):** Deduplicated union of A and B.
+  - **Missing from second (`A − B`):** Tracks in A missing from B.
+  - **In both (`A ∩ B`):** Tracks present in both A and B.
+  - **Combined (`A ∪ B`):** Deduplicated union of A and B.
 - **FR-5.2 (1-Click Sync & Export):** Users shall be able to push selected `A − B` tracks directly into Playlist B (if editable) or save any comparison result to a new or existing playlist. Liked Songs can be the target too.
 
 ---
@@ -107,14 +107,15 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 - **FR-7.4 (🔄 3-Stage Unavailable / Locked Track Replacement Engine):**
   - **Detection (`isTrackUnplayableOrLocal`):** Flags tracks where `is_local === true`, `is_playable === false`, or `!id && !uri`. An empty `available_markets` list is not proof, because Spotify may play another copy of the song, so the client shall ask Spotify (`GET /v1/tracks?market=from_token`) before it calls such a song unavailable. When Spotify does not answer, the client shall use the answer of the last visit, or else say how many songs could not be checked and offer to check again. Insights shall show the unavailable songs of every period.
   - **Stage 1 (Automatic Local Library Cross-Match — `0` API calls):** Automatically cross-matches every dead/locked track against all playable tracks cached across the user's playlists and `Liked Songs`.
-  - **Stage 2 (Spotify ISRC Master Lookup):** When the user clicks **Find replacements on Spotify**, queries `GET /v1/search?type=track&market=from_token&q=isrc:{isrc}` for any dead track carrying an ISRC code (`external_ids.isrc`).
-  - **Stage 3 (Fuzzy Title + Artist + Duration `±3s` Search):** Queries `GET /v1/search?type=track&market=from_token&q={title} {artists}` and scores playable candidates via `findBestPlayableReplacement`:
+  - **Stage 2 (Spotify ISRC Master Lookup):** When the user clicks **Show and find replacements** or **Find replacements on Spotify**, queries `GET /v1/search?type=track&market=from_token&q=isrc:{isrc}` for any dead track carrying an ISRC code (`external_ids.isrc`).
+  - **Stage 3 (Title + Artist Search):** Queries `GET /v1/search?type=track&market=from_token&q={title} {artists}`, then the title with the guest artists, then the title alone, until a match of Tier 1 or better is found. It scores playable candidates via `findBestPlayableReplacement`:
     - **Tier 3:** Exact ISRC studio master match.
-    - **Tier 2:** Normalized Title (edition suffixes stripped) + Primary Artist + Duration within `±3,000ms`.
-    - **Tier 1:** Normalized Title + Shared Artist + Duration within `±5,000ms`.
+    - **Tier 2:** Normalized Title (edition suffixes stripped) + Primary Artist + Duration within `±3,000ms`, and not live versus studio.
+    - **Tier 1:** Shared Artist + the same Title, also without what is in brackets or after a dash, or when one title contains the other. The same Title with a Duration within `±5,000ms` goes first.
+    - **Tier 0.5:** The same Title by another artist, for songs whose uploader is gone. The Duration may differ by `2.5` seconds in the user's own library, and by `15` seconds on Spotify.
   - **1-Click Preview & Swap:**
-    - Songs are marked `Unavailable`, `No match on Spotify` when nothing was found, or `Search failed` when Spotify did not answer, which can be tried again. When a playable version is found, **Hear new** plays it and **Replace** puts it in place (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
-    - **Replace N** lists every pair for approval. Only exact matches start ticked: the same ISRC, or the same title and artist within 3 seconds and not live versus studio. It shall say for each song what will happen.
+    - Songs are marked `Unavailable`, `No match on Spotify` when nothing was found, or `Search failed` when Spotify did not answer, which can be tried again. When a playable version is found, **Hear new** plays it and **Replace** puts it in place after the user confirms (adds the playable replacement and removes the dead track across editable playlists and `♥ Liked Songs`).
+    - **Review N found** lists every pair for approval. Only exact matches start ticked: the same ISRC, or the same title and artist within 3 seconds and not live versus studio. It shall say for each song what will happen.
     - **Read-only playlists:** when a song is only in playlists of other people, the app shall say that they are read-only and that the song cannot be deleted or replaced there. The new version can be added to Liked Songs instead, and is never ticked for that by default.
     - **Afterwards:** an unavailable song that the user already has in a version that plays shall not be listed as unavailable again. Its row in the playlist shall say so.
 
@@ -144,7 +145,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
 
 ## 3. Non-Functional Requirements (NFR)
 
-- **NFR-1 (100% Real Spotify APIs — Zero Mocks):** Every feature must use live, non-deprecated Spotify Web API endpoints. Deprecated endpoints (`/v1/audio-features`, `/v1/recommendations`) and simulated/fake fallbacks are strictly prohibited. The one estimate, a genre taken from the artist's other songs, shall be named as such.
+- **NFR-1 (100% Real Spotify APIs — Zero Mocks):** Everything about music must come from live, non-deprecated Spotify Web API endpoints. The one exception is the country of an artist, which Spotify does not have and Wikidata does (FR-7.3a). Deprecated endpoints (`/v1/audio-features`, `/v1/recommendations`) and simulated/fake fallbacks are strictly prohibited. The one estimate, a genre taken from the artist's other songs, shall be named as such.
 - **NFR-9 (Works for Every User):** A feature shall work for everyone who logs in. What needs a personal file or one special account shall not be built.
 - **NFR-2 (UI Responsiveness):** Long lists shall show the first `120` songs and more on request, so switching between playlists stays instant.
 - **NFR-3 (Rate-Limit Resilience):** All Spotify API calls in `spotify.service.js` shall automatically respect `429 Too Many Requests` (`Retry-After` / exponential backoff) and retry reads up to `3` times after a network failure or server error. A request that may have added songs shall not be sent again before the playlist is checked. Every request shall have a time limit.

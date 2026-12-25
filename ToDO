@@ -18,4 +18,6 @@
 18: insights with one chart to explore (genre, decade, country, popularity, over time, calendar), large covers, last played, monthly recaps [done]
 19: duplicates listed by playlist, each playlist can be collapsed, and its extra copies selected with one box [done]
 20: Gallery in dark is the default theme, and every song has a button that opens it in Spotify [done]
+21: theme picker with five themes (Classic, Hi-fi, Film poster, Mixtape, Gallery), each light and dark [done]
 22: better excel export: whole library from Home with a sheet for each playlist, filters, real lengths and dates, genre [done]
+23: page before the login with what the toolkit does, questions, contact form (off until it has a key), privacy policy, and a footer that is also on Home [done]

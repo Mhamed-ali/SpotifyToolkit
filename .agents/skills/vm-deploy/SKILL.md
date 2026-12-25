@@ -58,16 +58,18 @@ It deploys `production` unless another branch is given with `-Branch "<branch-na
 
 1. **2 GB Swap Guard:** Checks if `/swapfile` is active (`swapon --show`). If not, creates and enables a 2 GB swapfile (`/swapfile`) and persists it in `/etc/fstab` so `vite build` never triggers an Out-Of-Memory (OOM) crash on the 1 GB RAM VM.
 2. **Repository Sync:** Clones `/home/ubuntu/spotifytoolkit` if missing, fetches `origin`, checks out the requested branch (default: `production`), and resets cleanly to `origin/<branch>`.
-3. **Environment Configuration (`server/.env`):** Preserves existing Spotify credentials (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI` from `/home/ubuntu/SpotifyToolkit2.0/.env.local` or `/home/ubuntu/spotifytoolkit/server/.env`) and sets:
+3. **Environment Configuration (`server/.env`):** Leaves the file as it is when it already has a `SPOTIFY_CLIENT_ID`, so change settings of the live site in that file on the VM. Otherwise it writes the file with the Spotify credentials from `/home/ubuntu/SpotifyToolkit2.0/.env.local`, and with the settings below. On a VM that has neither, fill in `server/.env` by hand.
    - `PORT=8888`
    - `HOST=127.0.0.1`
    - `USE_HTTPS=false` (Nginx terminates Let's Encrypt TLS on port 443)
+   - `LOG_LEVEL=info`
    - `FRONTEND_URI=https://toolify.ddns.net`
+   - `REDIRECT_URI`: the `SPOTIFY_REDIRECT_URI` of the old file, or else `https://toolify.ddns.net/api/auth/callback`
 4. **Dependencies, Unit Tests & Production Build:**
    - Installs `server` and `client` npm packages.
    - Runs `npm test` in both `server/` and `client/`.
    - Builds `client/dist` with `NODE_OPTIONS="--max-old-space-size=768" npm run build`.
-5. **Nginx Static + Reverse Proxy Setup:** Updates `/etc/nginx/sites-available/toolify`, validates with `sudo nginx -t`, and reloads Nginx (`sudo systemctl reload nginx`).
+5. **Nginx Static + Reverse Proxy Setup:** Updates `/etc/nginx/sites-available/toolify`, validates with `sudo nginx -t`, renews the Let's Encrypt certificate if it is due (`certbot renew`), and reloads Nginx (`sudo systemctl reload nginx`).
 6. **PM2 Reload:** Starts or restarts the `spotify-toolkit` Express backend on port `8888` and saves the PM2 process list (`pm2 save`).
 
 ---

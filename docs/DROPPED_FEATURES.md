@@ -45,4 +45,4 @@ Features that were planned, built or asked for, and that the app does not have. 
 | :--- | :--- | :--- |
 | **Anghami** (built, then removed) | Its interface for developers is not open yet, and access needs a partnership. What is described can only read: it cannot save, remove or sort songs. | Spotify only. |
 | **Friends, comparing taste with others, and public charts** | They need many users, and their data on a server. This app stores nothing about its users on the server. | None. |
-| **A rewrite in Next.js** (the `main` branch) | The owner chose to continue with the current app, which already did more. | This app. |
+| **A rewrite in Next.js** (the old branch that is still named `main`. The main branch is `production`) | The owner chose to continue with the current app, which already did more. | This app. |
