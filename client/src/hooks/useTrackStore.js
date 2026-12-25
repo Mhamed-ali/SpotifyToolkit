@@ -7,11 +7,12 @@ import { createClientLogger } from '../utils/logger';
 
 const logger = createClientLogger('TrackStore');
 
-/** Adds what the app needs to a song: its playlist, year, date added, and a key that is unique per copy. */
+/** Adds what the app needs to a song: its playlist, its place there, year, date added, and a key that is unique per copy. */
 export const enrichTrack = (item, playlist, index, isPlayable) => ({
     ...item,
     track: { ...item.track, is_playable: item.track.is_playable ?? isPlayable },
     sourcePlaylist: playlist,
+    _place: index,
     _releaseYear: parseInt(extractReleaseYear(item.track.album?.release_date), 10) || 0,
     _addedAtMs: Date.parse(item.added_at) || 0,
     _selectionKey: `${playlist.id}::${item.track.uri}::${index}`

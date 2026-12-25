@@ -354,6 +354,20 @@ const GENRE_BUCKETS = {
 /** The name of a genre family from splitByGenre, or null. */
 export const genreNameOf = (id) => GENRE_BUCKETS[id?.replace('gen-', '')]?.name ?? null;
 
+/** The genre family of a song. `isGuess` says that it comes from other songs of the artist (guessGenres). */
+const findGenre = (item, genreMap, guesses) => {
+    const family = classifyGenreBucket(item, genreMap);
+    const guess = family === 'unknown' && (item.track?.artists || []).map(a => guesses.get(a?.id)).find(Boolean);
+    return { family: guess || family, isGuess: Boolean(guess) };
+};
+
+/** The genre family of a song in words, such as "Rock & Indie", or '' when it is not known. */
+export const describeGenre = (item, genreMap = new Map(), guesses = new Map()) => {
+    const { family, isGuess } = findGenre(item, genreMap, guesses);
+    if (family === 'unknown') return '';
+    return `${GENRE_BUCKETS[family].name}${isGuess ? ' (likely)' : ''}`;
+};
+
 /**
  * Groups tracks into genre families, the largest first and the unknown ones last. `guesses` comes from guessGenres, and
  * `guessed` counts the songs that are in a group because of it.
@@ -362,12 +376,8 @@ export const splitByGenre = (tracks = [], genreMap = new Map(), guesses = new Ma
     const groups = Object.fromEntries(Object.keys(GENRE_BUCKETS).map(key => [key, []]));
     const guessed = {};
     tracks.forEach(item => {
-        let family = classifyGenreBucket(item, genreMap);
-        const guess = family === 'unknown' && (item.track?.artists || []).map(a => guesses.get(a?.id)).find(Boolean);
-        if (guess) {
-            family = guess;
-            guessed[family] = (guessed[family] || 0) + 1;
-        }
+        const { family, isGuess } = findGenre(item, genreMap, guesses);
+        if (isGuess) guessed[family] = (guessed[family] || 0) + 1;
         groups[family].push(item);
     });
     return Object.entries(GENRE_BUCKETS).map(([key, bucket]) => ({

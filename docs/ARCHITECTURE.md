@@ -92,7 +92,8 @@ client/src/
 │   ├── DuplicateDetector.js      # Duplicates, and which copy to keep
 │   ├── insights.js               # The numbers of the dashboard, for any period
 │   ├── analysis.utils.js         # Top artists, decades, genre groups, compare, replacement matching
-│   ├── ExcelExporter.js          # .xlsx files. The Excel library loads only when it is needed
+│   ├── ExcelExporter.js          # What an Excel file holds: columns, sheets and their names
+│   ├── excelFile.js              # Writes the .xlsx file. Holds the Excel library, so it loads only when it is needed
 │   └── scanStatus.js             # The text and percentage of the loading bar
 ├── styles/                       # tokens (colors, light and dark), base, layout, components
 │   └── themes/                   # What each theme changes: hifi, poster, mixtape, gallery

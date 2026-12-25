@@ -297,6 +297,7 @@
     .page-text { display: none; }
     .page-head > .grow { flex-basis: 100%; }
     .page-actions, .page-actions .button { flex: 1; }
+    .page-actions .icon-only { flex: none; }
 
     .phone-tabs {
         position: fixed;

@@ -1,75 +1,199 @@
 /**
- * Exports songs to an Excel file. The Excel library is large, so it is only downloaded when it is needed.
+ * Turns songs into the tables of an Excel file: all songs, and if the user wants it an overview of their
+ * playlists and a table for each of them. excelFile.js writes the file.
  */
+import { isLikedSongs } from '../models/Playlist.js';
+import { downloadFile } from '../utils/download.js';
+import { isTrackUnplayableOrLocal } from './analysis.utils.js';
+import { groupByPlaylist } from './trackViews.js';
 
-const nameList = (artists) => artists?.map(a => a.name).join(', ') || '';
-const playlistNames = (item) => item.sourcePlaylists?.join(', ') || item.sourcePlaylist?.name || '';
+const DAY_SECONDS = 24 * 60 * 60;
+const DAY = 'd mmm yyyy';
+const DATE_WIDTH = 14;
+// By how much Spotify knows: "1996", "1996-05" or "1996-05-14"
+const RELEASE_FORMATS = { 4: 'yyyy', 7: 'mmm yyyy', 10: DAY };
 
+const linkTo = (kind, id) => `https://open.spotify.com/${kind}/${id}`;
+const listOf = (things, key) => (things ?? []).map(thing => thing[key]).filter(Boolean).join(', ');
+
+/** Excel has no time zones, so it gets the time that was on the clock of the user. */
+const onClock = (time) => new Date(time - new Date(time).getTimezoneOffset() * 60000);
+const dateCell = (time, format) => (time > 0 ? { value: onClock(time), format } : null);
+
+/** A part of a day, which is how Excel adds up and sorts times. */
+const lengthCell = (ms, format = '[m]:ss') => (ms > 0 ? { value: Math.floor(ms / 1000) / DAY_SECONDS, format } : null);
+
+const releaseCell = (text) => {
+    const format = RELEASE_FORMATS[text?.length];
+    const value = new Date(text);
+    // Excel starts in 1900, and Spotify sends "0000" for some songs
+    return format && value.getUTCFullYear() >= 1900 ? { value, format } : null;
+};
+
+const describeStatus = (item) => {
+    if (item.track.is_local) return 'Local file';
+    return isTrackUnplayableOrLocal(item) ? 'Unavailable' : '';
+};
+
+const COPY_NAMES = { KEEP: 'Keep', REMOVE: 'Extra copy' };
+
+/**
+ * The columns to choose from. `read(item, place, context)` returns a cell for excelFile.js, or something
+ * empty, and `context` is described at `exportSongs`. The main columns are chosen from the
+ * start. `width` is only for what is not as long as its text.
+ */
 export const EXPORT_FIELDS = [
-    { key: 'track_name', label: 'Track Name', accessor: t => t.name || '', link: t => t.external_urls?.spotify },
-    { key: 'available_in_playlists', label: 'Available in Playlists', accessor: (t, item) => playlistNames(item) },
-    { key: 'artist_names', label: 'Artist Names', accessor: t => nameList(t.artists) },
-    { key: 'album_name', label: 'Album Name', accessor: t => t.album?.name || '' },
-    { key: 'track_popularity', label: 'Popularity', accessor: t => t.popularity ?? '' },
-    { key: 'track_duration_ms', label: 'Duration (ms)', accessor: t => t.duration_ms ?? '' },
-    { key: 'track_explicit', label: 'Explicit', accessor: t => (t.explicit ? 'Yes' : 'No') },
-    { key: 'track_number', label: 'Track Number', accessor: t => t.track_number ?? '' },
-    { key: 'disc_number', label: 'Disc Number', accessor: t => t.disc_number ?? '' },
-    { key: 'album_release_date', label: 'Release Date', accessor: t => t.album?.release_date || '' },
-    { key: 'album_type', label: 'Album Type', accessor: t => t.album?.album_type || '' },
-    { key: 'artist_ids', label: 'Artist IDs', accessor: t => t.artists?.map(a => a.id).join(', ') || '' },
-    { key: 'album_id', label: 'Album ID', accessor: t => t.album?.id || '' },
-    { key: 'track_id', label: 'Track ID', accessor: t => t.id || '' },
-    { key: 'track_isrc', label: 'ISRC', accessor: t => t.external_ids?.isrc || '' },
-    { key: 'added_at', label: 'Added At', accessor: (t, item) => (item.added_at ? new Date(item.added_at).toISOString() : '') },
-    { key: 'spotify_url', label: 'Track URL', accessor: t => t.external_urls?.spotify || '' },
-    { key: 'uri', label: 'URI', accessor: t => t.uri || '' }
+    { key: 'place', label: '#', name: 'Number (#)', isMain: true, read: (item, place) => place },
+    {
+        key: 'track_name',
+        label: 'Song',
+        isMain: true,
+        read: ({ track }) => track.name && { value: track.name, url: track.id && linkTo('track', track.id) }
+    },
+    { key: 'artist_names', label: 'Artists', isMain: true, read: ({ track }) => listOf(track.artists, 'name') },
+    { key: 'album_name', label: 'Album', isMain: true, read: ({ track }) => track.album?.name },
+    {
+        key: 'available_in_playlists',
+        label: 'Playlists',
+        isMain: true,
+        read: (item) => item.sourcePlaylists?.join(', ') || item.sourcePlaylist?.name
+    },
+    { key: 'genre', label: 'Genre', isMain: true, read: (item, place, { genreOf }) => genreOf?.(item) },
+    { key: 'track_duration_ms', label: 'Length', isMain: true, read: ({ track }) => lengthCell(track.duration_ms) },
+    { key: 'album_release_date', label: 'Released', width: DATE_WIDTH, isMain: true, read: ({ track }) => releaseCell(track.album?.release_date) },
+    {
+        key: 'added_at',
+        label: 'Added',
+        width: DATE_WIDTH,
+        isMain: true,
+        read: (item) => (item.sourcePlaylist?.isHistory ? null : dateCell(item._addedAtMs, DAY))
+    },
+    {
+        key: 'played_at',
+        label: 'Played',
+        width: 19,
+        isMain: true,
+        read: (item) => (item.sourcePlaylist?.isHistory ? dateCell(item._addedAtMs, `${DAY} hh:mm`) : null)
+    },
+    { key: 'track_popularity', label: 'Popularity', isMain: true, read: ({ track }) => track.popularity },
+    {
+        key: 'duplicate',
+        label: 'Duplicate',
+        isMain: true,
+        read: (item, place, { duplicateStatus }) => COPY_NAMES[duplicateStatus?.[item._selectionKey]]
+    },
+    { key: 'status', label: 'Status', isMain: true, read: describeStatus },
+    { key: 'arabic_reason', label: 'Why Arabic', isMain: true, read: (item) => item._isArabic && item._arabicReason },
+    { key: 'track_explicit', label: 'Explicit', read: ({ track }) => (track.explicit ? 'Yes' : 'No') },
+    { key: 'track_number', label: 'Track number', read: ({ track }) => track.track_number },
+    { key: 'disc_number', label: 'Disc number', read: ({ track }) => track.disc_number },
+    { key: 'album_type', label: 'Album type', read: ({ track }) => track.album?.album_type },
+    { key: 'track_isrc', label: 'ISRC', read: ({ track }) => track.external_ids?.isrc },
+    { key: 'spotify_url', label: 'Song link', read: ({ track }) => track.id && linkTo('track', track.id) },
+    { key: 'uri', label: 'Spotify URI', read: ({ track }) => track.uri },
+    { key: 'track_id', label: 'Song ID', read: ({ track }) => track.id },
+    { key: 'album_id', label: 'Album ID', read: ({ track }) => track.album?.id },
+    { key: 'artist_ids', label: 'Artist IDs', read: ({ track }) => listOf(track.artists, 'id') }
 ];
 
 export const ALL_FIELD_KEYS = EXPORT_FIELDS.map(field => field.key);
+export const MAIN_FIELD_KEYS = EXPORT_FIELDS.filter(field => field.isMain).map(field => field.key);
 
-/** The columns that were saved, without any that no longer exist. All of them by default. */
-export const restoreExportFields = (saved) => {
-    const valid = Array.isArray(saved) ? ALL_FIELD_KEYS.filter(key => saved.includes(key)) : [];
-    return valid.length > 0 ? valid : ALL_FIELD_KEYS;
-};
-
-const QUICK_FIELDS = [
-    EXPORT_FIELDS[0],
-    { label: 'Artist', accessor: t => nameList(t.artists) },
-    { label: 'Album', accessor: t => t.album?.name || '' },
-    { label: 'Duration (m)', accessor: t => (t.duration_ms ? (t.duration_ms / 60000).toFixed(2) : '') },
-    { label: 'Release Date', accessor: t => t.album?.release_date || '' },
-    { label: 'Playlist Source', accessor: (t, item) => playlistNames(item) },
-    { label: 'URI', accessor: t => t.uri || '' },
-    { label: 'Match Reason', accessor: (t, item) => item._arabicReason || '' }
+/** All columns of the first version, which every browser remembered, also when the user never chose any. */
+const FIRST_FIELD_KEYS = [
+    'track_name', 'available_in_playlists', 'artist_names', 'album_name', 'track_popularity', 'track_duration_ms',
+    'track_explicit', 'track_number', 'disc_number', 'album_release_date', 'album_type', 'artist_ids', 'album_id',
+    'track_id', 'track_isrc', 'added_at', 'spotify_url', 'uri'
 ];
 
-const buildSheet = ({ utils }, tracks, fields) => {
-    const rows = tracks.map(item => fields.map(field => field.accessor(item.track, item)));
-    const sheet = utils.aoa_to_sheet([fields.map(field => field.label), ...rows]);
-    // Links are attached to the cells, so names are never read as formulas, even if they start with "="
-    fields.forEach((field, c) => {
-        if (!field.link) return;
-        tracks.forEach((item, r) => {
-            const url = field.link(item.track);
-            const cell = sheet[utils.encode_cell({ r: r + 1, c })];
-            if (url && cell) cell.l = { Target: url };
-        });
+/** The columns that were saved, without any that no longer exist. The main ones by default. */
+export const restoreExportFields = (saved) => {
+    const valid = Array.isArray(saved) ? ALL_FIELD_KEYS.filter(key => saved.includes(key)) : [];
+    const wasNeverChosen = valid.length === FIRST_FIELD_KEYS.length && FIRST_FIELD_KEYS.every(key => valid.includes(key));
+    return valid.length > 0 && !wasNeverChosen ? valid : MAIN_FIELD_KEYS;
+};
+
+const isEmpty = (cell) => cell === undefined || cell === null || cell === '' || cell === false;
+
+/** The columns that have something to show for these songs. */
+export const findFilledFields = (items, context) =>
+    EXPORT_FIELDS.filter(({ read }) => items.some((item, i) => !isEmpty(read(item, i + 1, context))));
+
+/** Every copy of the songs under its playlist, in the order of that playlist. */
+export const groupCopies = (items, playlists) =>
+    groupByPlaylist(items.flatMap(item => item._instances ?? [item]), playlists)
+        .map(({ playlist, tracks }) => ({ playlist, copies: tracks.sort((a, b) => a._place - b._place) }));
+
+const LONGEST_SHEET_NAME = 31;
+// "History" is a name that Excel keeps for itself
+const RESERVED_NAMES = ['history'];
+
+/** At most `length` long, and without a half emoji or an apostrophe at the end. */
+const cut = (text, length) => text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '').replace(/[' ]+$/, '');
+
+/** Names that Excel accepts for sheets: short, without some characters, and each of them once. */
+export const nameSheets = (names) => {
+    const taken = new Set(RESERVED_NAMES);
+    return names.map(name => {
+        const clean = (name ?? '').replace(/[\\/?*:[\]\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^[' ]+|[' ]+$/g, '') || 'Playlist';
+        let unique = cut(clean, LONGEST_SHEET_NAME);
+        for (let i = 2; taken.has(unique.toLowerCase()); i++) {
+            const ending = ` (${i})`;
+            unique = cut(clean, LONGEST_SHEET_NAME - ending.length) + ending;
+        }
+        taken.add(unique.toLowerCase());
+        return unique;
     });
-    return sheet;
 };
 
-const download = async (tracks, fields, fileName) => {
-    const xlsx = await import('xlsx');
-    const workbook = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(workbook, buildSheet(xlsx, tracks, fields), 'Tracks');
-    xlsx.writeFile(workbook, fileName);
+const songTable = (name, items, fields, context) => ({
+    name,
+    columns: fields,
+    rows: items.map((item, i) => fields.map(({ read }) => {
+        const cell = read(item, i + 1, context);
+        return isEmpty(cell) ? null : cell;
+    }))
+});
+
+const sumLength = (copies) => copies.reduce((sum, { track }) => sum + (track.duration_ms || 0), 0);
+
+const overviewTable = (name, groups, tableNames) => ({
+    name,
+    columns: [{ label: 'Playlist' }, { label: 'Songs' }, { label: 'Length', width: 12 }, { label: 'Owner' }, { label: 'On Spotify' }],
+    rows: groups.map(({ playlist, copies }, i) => [
+        { value: playlist.name || tableNames[i], table: tableNames[i] },
+        copies.length,
+        lengthCell(sumLength(copies), '[h]:mm:ss'),
+        playlist.owner?.display_name || null,
+        { value: 'Open', url: isLikedSongs(playlist) ? 'https://open.spotify.com/collection/tracks' : linkTo('playlist', playlist.id) }
+    ])
+});
+
+/** The tables of the file, for `createExcelFile`. The options are described at `exportSongs`. */
+export const buildTables = (items, { fieldKeys, hasPlaylistSheets = false, playlists = [], ...context }) => {
+    const fields = findFilledFields(items, context).filter(({ key }) => fieldKeys.includes(key));
+    if (!hasPlaylistSheets) return [songTable('Songs', items, fields, context)];
+
+    const groups = groupCopies(items, playlists);
+    const [songs, overview, ...names] = nameSheets(['Songs', 'Playlists', ...groups.map(({ playlist }) => playlist.name)]);
+    // On the sheet of a playlist, every row would have the same name there
+    const ownFields = fields.filter(({ key }) => key !== 'available_in_playlists');
+    return [
+        songTable(songs, items, fields, context),
+        overviewTable(overview, groups, names),
+        ...groups.map(({ copies }, i) => songTable(names[i], copies, ownFields, context))
+    ];
 };
 
-/** Downloads the given songs with the chosen columns, in the order of EXPORT_FIELDS. */
-export const exportTracks = (tracks, fieldKeys, fileName) =>
-    download(tracks, EXPORT_FIELDS.filter(field => fieldKeys.includes(field.key)), fileName);
-
-/** Downloads the main columns, and why each song counts as Arabic. */
-export const exportQuickList = (tracks, fileName) => download(tracks, QUICK_FIELDS, fileName);
+/**
+ * Downloads songs as an Excel file.
+ * - `fieldKeys`: the columns, which are left out when they would be empty
+ * - `hasPlaylistSheets`: whether to add an overview and a sheet for each of the `playlists`
+ * - `duplicateStatus`: which copies are extra, in Duplicates only
+ * - `genreOf(item)`: the genre of a song in words
+ */
+export const exportSongs = async (items, fileName, options) => {
+    // The Excel library is large, so it is only downloaded when it is needed
+    const { createExcelFile } = await import('./excelFile.js');
+    downloadFile(fileName, await createExcelFile(buildTables(items, options)));
+};

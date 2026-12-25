@@ -47,11 +47,11 @@ import { TOP_RANGES, songKey, useTopTracks } from './hooks/useTopTracks';
 import { useTrackStore } from './hooks/useTrackStore';
 import { PLAYLIST_IDS, canEditPlaylist, createLikedSongs, isAddedBy, isLikedSongs } from './models/Playlist';
 import { getMusicProvider } from './providers/ProviderFactory';
-import { calculateTopArtists, comparePlaylistTracks, isTrackUnplayableOrLocal } from './services/analysis.utils';
+import { calculateTopArtists, comparePlaylistTracks, describeGenre, isTrackUnplayableOrLocal } from './services/analysis.utils';
 import { countCorrections } from './services/arabicCorrections';
 import { findLastCopies, planRemoval, planReplacements } from './services/changePlans';
 import { UNKNOWN_COUNTRY, countryName, mainArtistId } from './services/countries';
-import { exportQuickList, exportTracks, restoreExportFields } from './services/ExcelExporter';
+import { exportSongs, restoreExportFields } from './services/ExcelExporter';
 import { ArabicDetector } from './services/filters/ArabicDetector';
 import { findPeriod } from './services/insights';
 import { listChanges } from './services/playlistBackups';
@@ -59,6 +59,7 @@ import { isShuffle } from './services/playlistOrder';
 import { describeScan } from './services/scanStatus';
 import { canBeRule, createRule, describeRule, findNewSongs, markUpdated } from './services/smartPlaylists';
 import { NO_FILTERS, groupByPlaylist } from './services/trackViews';
+import { plural, toDay } from './utils/formatters';
 import { createClientLogger } from './utils/logger';
 
 const logger = createClientLogger('App');
@@ -468,13 +469,26 @@ function App() {
         return actions.progress ? `Saving, ${actions.progress.done} of ${actions.progress.total}...` : 'Saving...';
     };
 
-    const runExport = async (download) => {
-        const fileName = `Toolkit_${workflow}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const nameExport = () => {
+        if (workflow === 'home') return 'library';
+        const isOnePlaylist = usesScope && !isWholeLibrary && scopePlaylists.length === 1;
+        if (!isOnePlaylist) return workflow;
+        return workflow === 'songs' ? scopeName : `${scopeName}_${workflow}`;
+    };
+    const openExportDialog = (items) => setDialog({
+        type: 'export',
+        items,
+        name: nameExport(),
+        startsWithSheets: workflow === 'home',
+        options: { playlists, duplicateStatus, genreOf: item => describeGenre(item, genreMap, genreGuesses) }
+    });
+    const runExport = async (options) => {
+        const fileName = `Toolkit_${dialog.name}_${toDay(new Date())}.xlsx`;
         setIsExporting(true);
         try {
-            await download(fileName);
+            await exportSongs(dialog.items, fileName, options);
             closeDialog();
-            showToast(`Downloaded ${fileName} (${dialog.items.length.toLocaleString()} songs).`);
+            showToast(`Downloaded ${fileName} (${plural(dialog.items.length, 'song')}).`);
         } catch (err) {
             logger.error('Excel export failed', err);
             showToast('The Excel file could not be made. Check your connection and try again.', 8000);
@@ -670,8 +684,9 @@ function App() {
                             </Button>
                             <Button
                                 icon={Download}
-                                disabled={shownTracks.length === 0}
-                                onClick={() => setDialog({ type: 'export', items: shownTracks })}
+                                // A file with only the songs so far would look complete
+                                disabled={isViewLoading || shownTracks.length === 0}
+                                onClick={() => openExportDialog(shownTracks)}
                             >
                                 Excel
                             </Button>
@@ -679,8 +694,14 @@ function App() {
                     )}
                     {workflow === 'home' && (
                         <>
+                            <Button icon={Download} disabled={isViewLoading || everySong.length === 0} onClick={() => openExportDialog(everySong)}>
+                                Excel
+                            </Button>
                             <Button icon={Link} onClick={() => setDialog({ type: 'link' })}>Open a link</Button>
-                            <Button icon={RefreshCw} disabled={status === 'loading'} onClick={refresh}>Refresh</Button>
+                            {/* On phones there is no room for three texts */}
+                            <Button icon={RefreshCw} label={isPhone ? 'Refresh' : undefined} disabled={status === 'loading'} onClick={refresh}>
+                                {isPhone ? null : 'Refresh'}
+                            </Button>
                         </>
                     )}
                 </PageHeader>
@@ -863,7 +884,7 @@ function App() {
                         onMove={canMove ? () => openSaveDialog(selectedTracks, { isMove: true }) : null}
                         onCorrect={isArabicView ? openCorrectDialog : null}
                         correctLabel={filters.arabicView === 'other' ? 'Arabic' : 'Not Arabic'}
-                        onExport={() => setDialog({ type: 'export', items: selectedTracks })}
+                        onExport={() => openExportDialog(selectedTracks)}
                         onRemove={canRemove ? openRemoveDialog : null}
                         onClear={() => untickAll(shownTracks)}
                     />
@@ -889,12 +910,14 @@ function App() {
             )}
             {dialog?.type === 'export' && (
                 <ExportDialog
-                    count={dialog.items.length}
+                    items={dialog.items}
+                    options={dialog.options}
+                    incomplete={ownTracks ? NOTHING : problems.map(problem => problem.name)}
+                    startsWithSheets={dialog.startsWithSheets}
                     fields={exportFields}
                     onChangeFields={setExportFields}
                     isExporting={isExporting}
-                    onExport={() => runExport(fileName => exportTracks(dialog.items, exportFields, fileName))}
-                    onQuickExport={() => runExport(fileName => exportQuickList(dialog.items, fileName))}
+                    onExport={runExport}
                     onClose={closeDialog}
                 />
             )}

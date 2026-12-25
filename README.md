@@ -22,6 +22,8 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **For the ticked songs, everywhere:** save to a new or existing playlist, **move** from one playlist to another, export to Excel, remove.
 
+**Excel:** exports the ticked songs, the list you see, or from Home your whole library with an overview and a sheet for each playlist. The file has filters, real lengths and dates that Excel can sort and add up, and links to Spotify. You choose the columns.
+
 **For every change:** the playlist is read again first, a backup is saved, only what Spotify confirmed is reported, and **Undo** puts it back. The last 40 backups can be saved to a file and used in another browser.
 
 **On every song:** the cover plays it, and the button at the end opens it in Spotify.

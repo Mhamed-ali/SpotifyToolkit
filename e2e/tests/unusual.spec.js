@@ -112,7 +112,7 @@ test.describe('Parts that do not load', () => {
 
     test('When the Excel part of the app does not load, the dialog stays', async ({ app, page }) => {
         await app.start(library());
-        await page.route('**/assets/xlsx*', route => route.abort());
+        await page.route('**/assets/excelFile*', route => route.abort());
         await app.go('All songs');
         await app.button('Excel').click();
         await app.dialog.getByRole('button', { name: 'Download' }).click();

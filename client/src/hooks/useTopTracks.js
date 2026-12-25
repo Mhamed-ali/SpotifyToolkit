@@ -36,7 +36,8 @@ export const useTopTracks = ({ provider, userId, isActive, range }) => {
 
         const load = async () => {
             setState({ ...EMPTY, isLoading: true });
-            const source = { id: `TOP_${range}`, name: TOP_RANGES.find(r => r.id === range).short };
+            // In the history, the date of a song is when it was played
+            const source = { id: `TOP_${range}`, name: TOP_RANGES.find(r => r.id === range).short, isHistory: range === 'recent' };
             const enrich = (items) => items
                 .filter(item => item?.track?.uri)
                 .map((item, idx) => enrichTrack(item, source, idx));

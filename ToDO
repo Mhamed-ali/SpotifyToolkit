@@ -18,3 +18,4 @@
 18: insights with one chart to explore (genre, decade, country, popularity, over time, calendar), large covers, last played, monthly recaps [done]
 19: duplicates listed by playlist, each playlist can be collapsed, and its extra copies selected with one box [done]
 20: Gallery in dark is the default theme, and every song has a button that opens it in Spotify [done]
+22: better excel export: whole library from Home with a sheet for each playlist, filters, real lengths and dates, genre [done]
