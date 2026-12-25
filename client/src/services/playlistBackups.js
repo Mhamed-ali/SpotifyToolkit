@@ -1,4 +1,6 @@
-const MAX_BACKUPS = 40;
+const MAX_CHANGES = 40;
+// Browsers give a site about 5 million characters. Smart playlists and settings need some of them
+const MAX_LENGTH = 4_000_000;
 const FILE_TYPE = 'spotify-toolkit-backups';
 
 const storageKey = (userId) => `toolkit_backups_${userId}`;
@@ -12,7 +14,10 @@ const isBackup = (entry) =>
     entry.uris.every(uri => uri === null || String(uri).startsWith('spotify:')) &&
     ['string', 'undefined'].includes(typeof entry.changeId) &&
     (entry.added === undefined ||
-        (Array.isArray(entry.added) && entry.added.every(uri => String(uri).startsWith('spotify:track:'))));
+        (Array.isArray(entry.added) && entry.added.every(uri => /^spotify:(track|episode):/.test(uri))));
+
+// Earlier versions saved backups without a `changeId`
+const changeIdOf = (backup) => backup.changeId ?? backup.id;
 
 /** Newest first. A damaged entry in storage counts as no backups. */
 export const listBackups = (userId, storage = localStorage) => {
@@ -31,22 +36,28 @@ export const listBackups = (userId, storage = localStorage) => {
 export const listChanges = (userId, storage = localStorage) => {
     const changes = new Map();
     listBackups(userId, storage).forEach(backup => {
-        const id = backup.changeId ?? backup.id;
+        const id = changeIdOf(backup);
         if (!changes.has(id)) changes.set(id, { id, at: backup.at, action: backup.action, backups: [] });
         changes.get(id).backups.unshift(backup);
     });
     return [...changes.values()];
 };
 
-/** Saves as many of the backups as fit, dropping those at the end. Returns the ones that were saved. */
+/**
+ * Saves the backups, without the oldest changes if there is no room for all. Changes go as a whole,
+ * and the newest one never does. Returns the backups that were saved: none if that change does not fit.
+ */
 const store = (userId, backups, storage) => {
-    const kept = backups.slice(0, MAX_BACKUPS);
-    while (kept.length > 0) {
+    const ids = [...new Set(backups.map(changeIdOf))].slice(0, MAX_CHANGES);
+    for (; ids.length > 0; ids.pop()) {
+        const kept = backups.filter(backup => ids.includes(changeIdOf(backup)));
+        const text = JSON.stringify(kept);
+        if (text.length > MAX_LENGTH && ids.length > 1) continue;
         try {
-            storage.setItem(storageKey(userId), JSON.stringify(kept));
+            storage.setItem(storageKey(userId), text);
             return kept;
         } catch {
-            kept.pop();
+            // Full. Tries again without the oldest change
         }
     }
     return [];
@@ -56,7 +67,7 @@ const store = (userId, backups, storage) => {
  * Saves a playlist's songs and order in this browser, before the app changes them. `added` holds
  * the songs that the change is about to add, so that undoing it can take them out again. Backups
  * of the same change share a `changeId`.
- * Older backups are dropped to make room. Throws if the new one cannot be saved, so that
+ * Older changes are dropped to make room. Throws if the new one cannot be saved, so that
  * callers stop before changing anything.
  */
 export const saveBackup = (userId, { action, playlistId, playlistName, uris, added, changeId }, storage = localStorage) => {

@@ -74,7 +74,7 @@ test('Backups: damaged storage counts as no backups, and new ones can be saved a
     }
 });
 
-test('Backups: one change keeps the backups of all its playlists', { todo: 'Known bug: a change pushes out its own backups' }, () => {
+test('Backups: one change keeps the backups of all its playlists', () => {
     const change = (storage, count) => {
         for (let i = 0; i < count; i++) saveBackup('me', { ...entry(i), changeId: 'one' }, storage);
         return listChanges('me', storage)[0].backups.length;
@@ -84,7 +84,29 @@ test('Backups: one change keeps the backups of all its playlists', { todo: 'Know
     assert.throws(() => change(memoryStorage(1000), 8), /could not be saved/, 'full storage');
 });
 
-test('Backup files: a playlist with an episode of a podcast can be loaded again', { todo: 'Known bug: the app refuses its own file' }, () => {
+test('Backups: older changes go as a whole, because undoing half of a move loses songs', () => {
+    const move = (storage, id) => [1, 2, 3].forEach(n => saveBackup('me', { ...entry(n), action: 'Move', changeId: id }, storage));
+    const sizes = (storage) => listChanges('me', storage).map(change => change.backups.length);
+
+    const roomy = memoryStorage();
+    for (let i = 0; i < 45; i++) move(roomy, `move ${i}`);
+    assert.deepEqual(sizes(roomy), Array(40).fill(3), 'the last 40 changes');
+
+    const small = memoryStorage(1500);
+    for (let i = 0; i < 6; i++) move(small, `move ${i}`);
+    assert.ok(sizes(small).length > 1);
+    assert.ok(sizes(small).every(size => size === 3), `full storage: ${sizes(small)}`);
+});
+
+test('Backups: leave room in the browser for smart playlists and settings', () => {
+    const storage = memoryStorage(5_000_000);
+    const uris = Array.from({ length: 10_000 }, (_, i) => `spotify:track:${String(i).padStart(22, '0')}`);
+    for (let i = 0; i < 15; i++) saveBackup('me', { ...entry(i), uris }, storage);
+    assert.ok(listBackups('me', storage).length > 5);
+    storage.setItem('toolkit_smart_me', 'x'.repeat(500_000));
+});
+
+test('Backup files: a playlist with an episode of a podcast can be loaded again', () => {
     const storage = memoryStorage();
     saveBackup('me', { ...entry(1), added: ['spotify:episode:e1'] }, storage);
     assert.deepEqual(importBackups('me', exportBackups('me', storage), memoryStorage()), { added: 1, dropped: 0 });
