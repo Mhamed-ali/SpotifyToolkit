@@ -220,8 +220,8 @@ test('Everything works with the keyboard', async ({ app, page }) => {
     await page.keyboard.press('Enter');
     await expect(app.dialog).toBeVisible();
     // Tab stays inside the dialog
-    for (let i = 0; i < 12; i++) {
-        await page.keyboard.press('Tab');
+    for (const key of [...Array(12).fill('Tab'), ...Array(12).fill('Shift+Tab')]) {
+        await page.keyboard.press(key);
         expect(await page.evaluate(() => Boolean(document.activeElement.closest('[role=dialog]')))).toBe(true);
     }
     await page.keyboard.press('Escape');
@@ -238,4 +238,13 @@ test('No part of the page is wider than a small window', async ({ app, page }) =
             expect(extra, `${tool} at ${width}`).toBe(0);
         }
     }
+});
+
+test('Nothing moves when the device asks for less motion', async ({ app, page }) => {
+    const moving = () => page.evaluate(() => [...document.querySelectorAll('*')].flatMap(el => ['', '::before', '::after'].map(part => getComputedStyle(el, part || null)))
+        .filter(style => style.animationName !== 'none' || style.transitionDuration.split(',').some(time => parseFloat(time) > 0)).length);
+    await app.start(library());
+    expect(await moving()).toBeGreaterThan(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(await moving()).toBe(0);
 });

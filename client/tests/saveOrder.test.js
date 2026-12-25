@@ -118,6 +118,23 @@ test('Save Order: a failure midway loses nothing and saving again finishes', asy
     }, { failMove: moves => broken && moves === 10 });
 });
 
+test('Save Order: a song that someone adds meanwhile stays, and the order is not called saved', async () => {
+    const items = Array.from({ length: 30 }, (_, i) => makeSong(i));
+    const late = makeSong(500, 'Added meanwhile');
+    await withFakePlaylist(items, async (state) => {
+        const result = await saveOrder(items);
+        assert.equal(result.status, 'incomplete');
+        const ids = (list) => list.map(item => item.track.id).sort();
+        assert.deepEqual(ids(result.items), ids([...items, late])); // what the app shows from now on
+        assert.deepEqual(ids(state.items), ids([...items, late]));
+    }, {
+        failRead: (offset, state) => {
+            if (state.moves > 0 && !state.items.includes(late)) state.items.push(late);
+            return false;
+        }
+    });
+});
+
 test('Save Order: planned moves reach the target for every order of up to 6 songs', () => {
     const permutations = (list) => list.length < 2
         ? [list]

@@ -68,6 +68,8 @@ The screen tests (`e2e/`) use the app the way a person does, on a computer and o
 
 **A new feature needs a test:** its logic in `client/tests`, and what the user does and sees in `e2e/tests`.
 
+**Known bugs have tests too**, which say what should happen: in `e2e/tests/known-bugs.spec.js`, and in the logic tests marked `todo`. They do not make a run fail. After a fix, the screen test turns red until its `test.fail` becomes `test`.
+
 ## 🌿 Branches
 
 `production` is the main branch: it is what runs on the live site. Every new feature starts from `production` on its own branch, and is merged back into it when it is ready to go live.

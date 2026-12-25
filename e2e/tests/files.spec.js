@@ -66,6 +66,21 @@ test('Excel: the whole library from Home, with a sheet for each playlist', async
     );
 });
 
+test('Excel: without the sheets for playlists, and back to the main columns', async ({ app }) => {
+    await app.start(library());
+    await app.button('Excel').click();
+    await app.dialog.getByRole('checkbox', { name: /^A sheet for each playlist/ }).uncheck();
+    await app.dialog.getByRole('button', { name: 'All', exact: true }).click();
+    await expect(app.dialog.getByRole('checkbox', { name: 'Album', exact: true })).toBeChecked();
+    const all = Object.keys((await download(app)).sheets.Songs[0]);
+    await app.button('Excel').click();
+    await app.dialog.getByRole('checkbox', { name: /^A sheet for each playlist/ }).uncheck();
+    await app.dialog.getByRole('button', { name: 'Main', exact: true }).click();
+    const { sheetNames, sheets } = await download(app);
+    expect(sheetNames).toEqual(['Songs']);
+    expect(Object.keys(sheets.Songs[0]).length).toBeLessThan(all.length);
+});
+
 test('Excel: one playlist, and Duplicates say which copy is extra', async ({ app }) => {
     await app.start(library());
     await app.choosePlaylist('Mix');
@@ -118,4 +133,32 @@ test('Backups can be saved to a file and used in another browser', async ({ app,
     await app.dialog.getByRole('button', { name: 'Undo' }).click();
     await expect(app.toast).toContainText('Undone.');
     expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
+});
+
+test('Backups: the same file twice adds nothing, and a large one says what did not fit', async ({ app, page }) => {
+    await app.start(library());
+    await app.openSettings();
+    await app.button('Backups').click();
+    const backups = (count) => Array.from({ length: count }, (_, i) => ({
+        id: `b${i}`, at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), action: 'Remove', playlistId: 'list0', playlistName: `Playlist ${i}`, uris: []
+    }));
+    const load = async (count) => {
+        const [chooser] = await Promise.all([
+            page.waitForEvent('filechooser'),
+            app.dialog.getByRole('button', { name: 'Load a file' }).click()
+        ]);
+        const file = { type: 'spotify-toolkit-backups', version: 1, userId: 'me', backups: backups(count) };
+        await chooser.setFiles({ name: 'backups.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    };
+    const answer = app.dialog.getByRole('status');
+    await load(3);
+    await expect(answer).toHaveText('Loaded 3 backups from the file.');
+    await expect(app.dialog.getByRole('listitem')).toHaveCount(3);
+    await load(3);
+    await expect(answer).toHaveText('All backups in this file are already here.');
+    await load(45);
+    // There is room for 40, and the newest ones stay
+    await expect(answer).toHaveText('Loaded 40 backups from the file. 2 older ones did not fit.');
+    await expect(app.dialog.getByRole('listitem')).toHaveCount(40);
+    await expect(app.dialog.getByRole('listitem').first()).toContainText('Playlist 44');
 });

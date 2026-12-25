@@ -190,6 +190,51 @@ test.describe('Changes that stop halfway', () => {
         expect(app.spotify.names('Mix')).toEqual(['Ah W Noss', 'Hello', 'Kifak Inta', 'Nour El Ain', 'Yellow']);
     });
 
+    test('A playlist that changed on Spotify is loaded again instead of sorted', async ({ app }) => {
+        await app.start(library({ playlists: { Mix: [YELLOW, NOUR, HELLO] } }));
+        await app.choosePlaylist('Mix');
+        await app.choose('Sort songs', 'Sort: Title');
+        app.spotify.playlist('Mix').songs.push(NOSS);
+        app.spotify.playlist('Mix').version = 9;
+        await app.button('Save this order').click();
+        await expect(app.toast).toContainText('Not saved: "Mix" was not fully loaded. It is now, so check it and save again.');
+        expect(app.spotify.changes).toEqual([]);
+        await expect(app.titles).toHaveText(['Ah W Noss', 'Hello', 'Nour El Ain', 'Yellow']);
+        await app.button('Save this order').click();
+        await expect(app.toast).toContainText('Saved the new order of "Mix"');
+        expect(app.spotify.names('Mix')).toEqual(['Ah W Noss', 'Hello', 'Nour El Ain', 'Yellow']);
+    });
+
+    test('A move that cannot take the songs out of the old playlist says where they are', async ({ app }) => {
+        await app.start(library());
+        await app.choosePlaylist('Mix');
+        await app.tick('Nour El Ain');
+        await app.withSelection('Move');
+        await app.choose('Playlist', 'Party (2)');
+        refuse(app, 'DELETE');
+        await app.dialog.getByRole('button', { name: 'Move 1 song' }).click();
+        await expect(app.toast).toContainText('The songs are in "Party" now. "Mix" was not fully updated (Bad request).');
+        expect(app.spotify.names('Party')).toContain('Nour El Ain');
+        expect(app.spotify.names('Mix')).toContain('Nour El Ain');
+    });
+
+    test('An undo that cannot put the songs in order says so, and finishes later', async ({ app }) => {
+        await app.start(library());
+        await app.choosePlaylist('Party');
+        await app.remove('Hello');
+        await expect(app.toast).toContainText('Removed 1 song');
+        refuse(app, 'PUT');
+        await app.toast.getByRole('button', { name: 'Undo' }).click();
+        await expect(app.toast).toContainText('The songs are back, but maybe not in their earlier order in "Party". Undo again from Backups to finish.');
+        expect(app.spotify.names('Party')).toEqual(['Ah W Noss', 'Hello']);
+        allowAll(app);
+        await app.openSettings();
+        await app.button('Backups').click();
+        await app.dialog.getByRole('listitem').filter({ hasText: 'Remove' }).getByRole('button', { name: 'Undo' }).click();
+        await expect(app.toast).toContainText('Undone.');
+        expect(app.spotify.names('Party')).toEqual(['Hello', 'Ah W Noss']);
+    });
+
     test('An undo that Spotify refuses can be done again from Backups', async ({ app }) => {
         await app.start(library());
         await app.choosePlaylist('Party');
@@ -280,6 +325,106 @@ test.describe('Less used buttons', () => {
         await app.page.reload();
         await app.settled();
         await expect(app.page.getByText('no longer plays')).toHaveCount(0);
+    });
+
+    test('Only the ticked songs are replaced, in my playlists and in Liked Songs at once', async ({ app }) => {
+        const gone = song('Fix You', 'Coldplay', { is_playable: false });
+        const plays = { ...gone, id: 'fixyounew', uri: 'spotify:track:fixyounew', is_playable: true };
+        const spotify = library({
+            catalog: [PLAYABLE_CLOCKS, plays],
+            playlists: { Mix: [NOUR, GONE], 'Top hits': { owner: SOMEONE_ELSE, songs: [gone] } }
+        });
+        spotify.intercept = (method, path, query) => (path === '/search'
+            ? [200, { tracks: { items: query.get('q').includes('Clocks') ? [PLAYABLE_CLOCKS] : [plays] } }]
+            : null);
+        await app.start(spotify);
+        await app.go('Insights');
+        await app.button('Show and find replacements').click();
+        await app.button('Review 2 found').first().click();
+        const box = (title) => app.dialog.locator('label').filter({ hasText: title }).getByRole('checkbox');
+        await expect(box('Clocks')).toBeChecked();
+        await expect(box('Fix You')).not.toBeChecked();
+        await box('Fix You').check();
+        await box('Clocks').uncheck();
+        await expect(app.dialog.getByRole('button', { name: 'Add 1 song to Liked Songs' })).toBeEnabled();
+        await box('Clocks').check();
+        await app.dialog.getByRole('button', { name: 'Replace 1, add 1 to Liked Songs' }).click();
+        await expect(app.toast).toContainText('Replaced 1 song in 1 playlist. Added 1 song to Liked Songs.');
+        expect(spotify.playlist('Mix').songs.map(s => s.id)).toEqual([NOUR.id, PLAYABLE_CLOCKS.id]);
+        expect(spotify.liked.map(s => s.id)).toContain('fixyounew');
+        expect(spotify.names('Top hits')).toEqual(['Fix You']);
+        await app.undo();
+        expect(spotify.playlist('Mix').songs.map(s => s.id)).toEqual([NOUR.id, GONE.id]);
+        expect(spotify.liked.map(s => s.id)).not.toContain('fixyounew');
+    });
+
+    test('A version that plays but cannot be liked is not called added', async ({ app }) => {
+        await app.start(library({ catalog: [PLAYABLE_CLOCKS], playlists: { 'Top hits': { owner: SOMEONE_ELSE, songs: [GONE] } } }));
+        app.spotify.searchResults = [PLAYABLE_CLOCKS];
+        await app.go('Insights');
+        await app.button('Show and find replacements').click();
+        const like = async () => {
+            await app.row('Clocks').getByRole('button', { name: 'Add to Liked Songs' }).click();
+            await app.dialog.getByRole('button', { name: 'Add 1 song to Liked Songs' }).click();
+        };
+        refuse(app, 'PUT');
+        await like();
+        await expect(app.toast).toContainText('1 song could not be added to Liked Songs, so try again.', PATIENT);
+        app.spotify.intercept = (method, path) => (path === '/me/tracks' ? REFUSED : null);
+        await like();
+        await expect(app.toast).toContainText('Could not add the replacements to Liked Songs.');
+        // Liked in the Spotify app in the meantime
+        allowAll(app);
+        app.spotify.liked.push(PLAYABLE_CLOCKS);
+        await like();
+        await expect(app.toast).toContainText('Your Liked Songs already have the new version.');
+    });
+
+    test('Searching for replacements says when there is nothing to search for', async ({ app }) => {
+        const local = song('My Recording', 'Me', { id: null, uri: 'spotify:local:me::my+recording:120', is_local: true });
+        await app.start(library({ liked: [], playlists: { Mix: [local] } }));
+        await app.go('Insights');
+        await app.button('Show and find replacements').click();
+        await expect(app.toast).toContainText('There are no unavailable songs that can be searched for on Spotify.');
+
+        app.spotify.playlist('Mix').songs = [GONE, PLAYABLE_CLOCKS];
+        app.spotify.playlist('Mix').version = 2;
+        await app.go('Home');
+        await app.button('Refresh').click();
+        await app.settled();
+        await app.go('Insights');
+        await app.button('Show and find replacements').click();
+        await expect(app.toast).toContainText('All 1 available replacements are already here.');
+    });
+
+    test('Messages go away by themselves', async ({ app }) => {
+        await app.start(library());
+        await app.go('Arabic songs');
+        await app.tick('Kifak Inta');
+        await app.withSelection('Not Arabic');
+        await app.dialog.getByRole('button', { name: 'Remember' }).click();
+        await expect(app.toast).toContainText('Remembered. You can change it back under Not Arabic.');
+        await expect(app.toast).toHaveCount(0, { timeout: 10000 });
+    });
+
+    test('Several songs are corrected at once, or everything by their artists', async ({ app }) => {
+        const artists = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+        await app.start(library({ liked: artists.flatMap(name => [song(`First of ${name}`, name), song(`Second of ${name}`, name)]), playlists: {} }));
+        await app.go('Arabic songs');
+        await app.button(/^Not Arabic/).click();
+        await app.tick(...artists.map(name => `First of ${name}`));
+        await app.withSelection('Arabic');
+        await expect(app.dialog.getByRole('radio', { name: 'Only these 7 songs' })).toBeChecked();
+        await expect(app.dialog.getByText('One, Two, Three, Four, Five and 2 more')).toBeVisible();
+        await app.dialog.getByRole('radio', { name: /^Every song by these artists/ }).check();
+        await app.dialog.getByRole('radio', { name: 'Only these 7 songs' }).check();
+        await app.dialog.getByRole('button', { name: 'Remember' }).click();
+        await expect(app.count).toHaveText('7');
+        await app.tick(...artists.map(name => `Second of ${name}`));
+        await app.withSelection('Arabic');
+        await app.dialog.getByRole('radio', { name: /^Every song by these artists/ }).check();
+        await app.dialog.getByRole('button', { name: 'Remember' }).click();
+        await expect(app.page.getByText('Every song here is Arabic.')).toBeVisible();
     });
 
     test('Liking a version that plays can be undone', async ({ app }) => {

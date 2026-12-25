@@ -121,6 +121,29 @@ test('The last song can be reached above the bars at the bottom', async ({ app, 
     expect(bar.y + bar.height).toBeLessThanOrEqual((await tab(app, 'Home').boundingBox()).y);
 });
 
+test('Fields have letters of at least 16 px, because an iPhone zooms in on smaller ones', async ({ app, page }) => {
+    const small = () => page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea')]
+        .filter(el => el.checkVisibility({ visibilityProperty: true }) && parseFloat(getComputedStyle(el).fontSize) < 16)
+        .map(el => el.outerHTML.slice(0, 120)));
+    await app.setContactKey('key-1');
+    await app.start(library());
+    for (const tool of TOOLS) {
+        await app.go(tool);
+        if (tool === 'Duplicates') await page.getByText('How duplicates are found').click();
+        expect(await small(), tool).toEqual([]);
+    }
+    await app.go('All songs');
+    await app.button('Save to playlist').click();
+    await expect(app.dialog.getByLabel('Name')).toBeVisible();
+    expect(await small(), 'the save dialog').toEqual([]);
+    await page.keyboard.press('Escape');
+    await app.openSettings();
+    expect(await small(), 'the menu').toEqual([]);
+    await app.button('Log out').click();
+    await expect(page.getByLabel('Message')).toBeVisible();
+    expect(await small(), 'the login page and the contact form').toEqual([]);
+});
+
 const LOOKS = [
     ['classic', 'light', 390],
     ['classic', 'dark', 390],

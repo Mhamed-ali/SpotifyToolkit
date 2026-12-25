@@ -62,3 +62,30 @@ test('Backup files: other files, other accounts and made-up ids are refused, and
     assert.throws(() => importBackups('someone else', JSON.stringify(file), storage), /another Spotify account/);
     assert.deepEqual(listBackups('me', storage), before);
 });
+
+test('Backups: damaged storage counts as no backups, and new ones can be saved again', () => {
+    for (const damaged of ['{"half', '"text"', '{}', 'null']) {
+        const storage = memoryStorage();
+        storage.setItem('toolkit_backups_me', damaged);
+        assert.deepEqual(listBackups('me', storage), [], damaged);
+        assert.deepEqual(listChanges('me', storage), [], damaged);
+        saveBackup('me', entry(1), storage);
+        assert.equal(listBackups('me', storage).length, 1, damaged);
+    }
+});
+
+test('Backups: one change keeps the backups of all its playlists', { todo: 'Known bug: a change pushes out its own backups' }, () => {
+    const change = (storage, count) => {
+        for (let i = 0; i < count; i++) saveBackup('me', { ...entry(i), changeId: 'one' }, storage);
+        return listChanges('me', storage)[0].backups.length;
+    };
+    assert.equal(change(memoryStorage(), 50), 50, 'more than 40 playlists');
+    // When there is no room for all of them, the change has to stop instead of going on without
+    assert.throws(() => change(memoryStorage(1000), 8), /could not be saved/, 'full storage');
+});
+
+test('Backup files: a playlist with an episode of a podcast can be loaded again', { todo: 'Known bug: the app refuses its own file' }, () => {
+    const storage = memoryStorage();
+    saveBackup('me', { ...entry(1), added: ['spotify:episode:e1'] }, storage);
+    assert.deepEqual(importBackups('me', exportBackups('me', storage), memoryStorage()), { added: 1, dropped: 0 });
+});

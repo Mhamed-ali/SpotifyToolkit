@@ -274,6 +274,10 @@ test('Duplicates: within one playlist or across them, by id or by title, artist 
     assert.equal(count({ matchCriteria: 'fuzzy', durationTolerance: 1, scope: 'cross' }), 0);
     assert.equal(count({ matchCriteria: 'fuzzy', durationTolerance: 2, scope: 'per' }), 0);
     assert.equal(count({ matchCriteria: 'strict', scope: 'cross' }), 0);
+    const sameId = [...loaded('p', [wegz('1', 215000)]), ...loaded('q', [wegz('1', 215000)])];
+    const inBoth = DuplicateDetector.clusterTracks(sameId, { matchCriteria: 'strict', scope: 'cross' });
+    assert.deepEqual(inBoth.map(copies => copies.map(copy => copy.sourcePlaylist.id)), [['p', 'q']]);
+    assert.deepEqual(DuplicateDetector.clusterTracks(sameId, { matchCriteria: 'strict', scope: 'per' }), []);
 
     const twoLengths = loaded('p', [wegz('a', 200000), wegz('b', 201000), wegz('c', 260000), wegz('d', 261000)]);
     assert.equal(DuplicateDetector.clusterTracks(twoLengths, { scope: 'per' }).length, 2);
