@@ -116,7 +116,7 @@ test.describe('Parts that do not load', () => {
         await app.go('All songs');
         await app.button('Excel').click();
         await app.dialog.getByRole('button', { name: 'Download' }).click();
-        await expect(app.toast).toContainText('The Excel file could not be made.');
+        await expect(app.toast).toContainText('Check your connection, load the page again, and try once more.');
         await expect(app.dialog).toBeVisible();
     });
 });

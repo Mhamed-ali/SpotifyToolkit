@@ -32,7 +32,7 @@ function Notices({ status, isForbidden, isPartial, hasProfile, isUnsorted, probl
         <>
             {isForbidden && (
                 <Notice title="This Spotify account is not registered (403)" action="Switch account" onAction={() => goToSpotifyLogin()}>
-                    While the app is in Development Mode, Spotify only answers accounts whose email is added in the Spotify Developer Dashboard under User Management. Add this account there, or switch to one that is.
+                    While the app is in Spotify’s Personal tier, which used to be called Development Mode, Spotify only answers accounts whose email is added in the Spotify Developer Dashboard under User Management. Add this account there, or switch to one that is.
                 </Notice>
             )}
             {status === 'failed' && (

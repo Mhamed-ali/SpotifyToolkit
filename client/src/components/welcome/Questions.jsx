@@ -3,7 +3,7 @@ import { MAKER } from '../../config/site';
 const QUESTIONS = [
     {
         question: 'Can I undo a change?',
-        answer: 'Yes. The toolkit saves a backup before it changes a playlist or your Liked Songs. Choose Undo in the message after the change, on Home, or later under Settings, Backups. The last 40 backups stay in the browser you used, and you can save them to a file. Songs that were removed and put back get a new "date added".'
+        answer: 'Yes, every change to the songs in a playlist or in your Liked Songs, because the toolkit saves a backup first. Choose Undo in the message after the change, on Home, or later under Settings, Backups. The backups of your last 40 changes stay in the browser you used, and you can save them to a file. Songs that were removed and put back get a new "date added".'
     },
     {
         question: 'Does it change my Liked Songs?',

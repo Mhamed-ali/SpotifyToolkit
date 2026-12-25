@@ -31,7 +31,7 @@ test('The page before the login says what the toolkit does and answers questions
     for (const name of ['Finds what needs fixing', 'Removes nothing by itself', 'You log in at Spotify']) {
         await expect(page.getByRole('heading', { name })).toBeVisible();
     }
-    const answer = page.getByText('The last 40 backups stay in the browser you used');
+    const answer = page.getByText('The backups of your last 40 changes stay in the browser you used');
     await expect(answer).toBeHidden();
     await page.getByText('Can I undo a change?').click();
     await expect(answer).toBeVisible();
@@ -62,7 +62,7 @@ test('Home ends with the same footer, and its links lead back to the library as 
     await link('Questions').click();
     await expect(app.heading).toHaveText('Questions and contact');
     await page.getByText('Can I undo a change?').click();
-    await expect(page.getByText('The last 40 backups stay in the browser you used')).toBeVisible();
+    await expect(page.getByText('The backups of your last 40 changes stay in the browser you used')).toBeVisible();
     await link('Privacy policy').click();
     await expect(app.heading).toHaveText('Privacy policy');
     await link('Contact').click();

@@ -523,7 +523,7 @@ function App() {
             return true;
         } catch (err) {
             logger.error('Excel export failed', err);
-            showToast('The Excel file could not be made. Check your connection and try again.', 8000);
+            showToast('The Excel file could not be made. Check your connection, load the page again, and try once more.', 8000);
             return false;
         } finally {
             setIsExporting(false);
