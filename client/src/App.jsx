@@ -111,7 +111,7 @@ function App() {
     const [previewTrack, setPreviewTrack] = useState(null);
     // The open dialog, with the songs it is about: they stay the same if the view changes behind it
     const [dialog, setDialog] = useState(null);
-    const [isMenuOpen, setIsMenuOpen] = useState(false); // on phones
+    const [openMenuAt, setOpenMenuAt] = useState(null); // on phones: 'top' or 'playlists' while it is open
     const [isExporting, setIsExporting] = useState(false);
     const [updatingRuleId, setUpdatingRuleId] = useState(null);
 
@@ -122,7 +122,7 @@ function App() {
     const isArabicView = workflow === 'arabic';
     const { usesScope = false } = findWorkflow(workflow);
     const closeDialog = useCallback(() => setDialog(null), []);
-    const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+    const closeMenu = useCallback(() => setOpenMenuAt(null), []);
     // A day belongs to the period it was chosen in
     const changeFilters = useCallback((changes) => setFilters(prev => ({ ...prev, ...(changes.added && { day: null }), ...changes })), []);
     const changeOptions = useCallback((changes) => setOptions(prev => ({ ...prev, ...changes })), [setOptions]);
@@ -160,7 +160,7 @@ function App() {
         clearStore();
         setDialog(null);
         setPreviewTrack(null);
-        setIsMenuOpen(false);
+        setOpenMenuAt(null);
     }, [status, clearStore]);
 
     // Liked Songs first, then the playlists, each with the best count known so far
@@ -603,7 +603,6 @@ function App() {
     }[topView]?.replace('{range}', topRangeLabel.toLowerCase()) ?? 'The last songs you played, newest first.';
     const pageText = workflow === 'top50' ? topText : PAGE_TEXT[workflow];
     const isSongPage = workflow !== 'home' && workflow !== 'smart' && (topView === null || topView === 'songs');
-    const openMenu = () => setIsMenuOpen(true);
     // A new key starts the list again from the top
     const listKey = `${workflow} ${[...scopeIds].join()} ${filters.arabicView}`;
     const listProps = {
@@ -657,7 +656,7 @@ function App() {
     return (
         <div className={`app ${selectedTracks.length > 0 ? 'has-selection' : ''} ${previewTrack ? 'has-player' : ''}`}>
             <Sidebar
-                isOpen={isMenuOpen && isPhone}
+                openAt={isPhone ? openMenuAt : null}
                 onClose={closeMenu}
                 tools={{ active: workflow, counts, onSelect: openWorkflow }}
                 picker={{
@@ -683,7 +682,7 @@ function App() {
                     title={workflow === 'songs' && !isWholeLibrary ? scopeName : { home: 'Your library' }[workflow] ?? title}
                     count={isSongPage && !(topView === 'songs' && shownTracks.length === top.items.length) ? shownTracks.length : topCount}
                     scope={usesScope ? scopeName : null}
-                    onChangeScope={isPhone ? openMenu : null}
+                    onChangeScope={isPhone ? () => setOpenMenuAt('playlists') : null}
                     text={!isPhone && usesScope && workflow !== 'songs' && !isWholeLibrary ? `In ${scopeName}. ${pageText}` : pageText}
                 >
                     {isSongPage && (
@@ -907,7 +906,7 @@ function App() {
                 {previewTrack && <MiniPlayer track={previewTrack} onClose={() => setPreviewTrack(null)} />}
             </main>
 
-            <PhoneTabs active={workflow} onSelect={openWorkflow} onOpenMenu={openMenu} />
+            <PhoneTabs active={workflow} onSelect={openWorkflow} onOpenMenu={() => setOpenMenuAt('top')} />
 
             {dialog?.type === 'save' && (
                 <SaveDialog

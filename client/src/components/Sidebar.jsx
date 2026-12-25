@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Heart, LifeBuoy, Link, ListChecks, LogOut, Music, Palette, RefreshCw, Settings, X } from 'lucide-react';
 import { WORKFLOWS, findWorkflow } from '../config/workflows';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -144,11 +144,16 @@ function Account({ profile, onOpenLink, onOpenBackups, onOpenTheme, onLogOut }) 
 }
 
 /**
- * The menu: beside the page on computers, and over it on phones while `isOpen`. Choosing something
- * calls `onClose`, which only matters on phones.
+ * The menu: beside the page on computers. On phones it opens over the page while `openAt` is 'top' or
+ * 'playlists', which is the part it shows first. Choosing something calls `onClose`, which only
+ * matters on phones.
  */
-function Sidebar({ isOpen, onClose, tools, picker, account }) {
+function Sidebar({ openAt, onClose, tools, picker, account }) {
+    const isOpen = openAt !== null;
     const ref = useDialogFocus(onClose, isOpen);
+    useEffect(() => {
+        if (openAt) ref.current.scrollTop = openAt === 'playlists' ? ref.current.querySelector('.playlists').offsetTop : 0;
+    }, [openAt, ref]);
     const thenClose = (action) => (...args) => {
         action(...args);
         onClose();

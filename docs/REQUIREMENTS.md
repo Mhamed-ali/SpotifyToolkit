@@ -39,6 +39,7 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - `♥ Liked Songs`: virtual playlist (`LIKED_SONGS`) backed by `/v1/me/tracks`.
   - All user-owned and followed playlists with real-time search filtering.
 - **FR-2.2 (Multi-Select Scope Mode):** Users shall be able to choose several playlists in the menu to combine any arbitrary subset of playlists into a single analysis scope.
+- **FR-2.2a (Playlist Button on Phones):** On phones, where the menu is hidden, every tool that looks at the chosen playlists shall have a button under its title that looks like the other controls and names them, such as `Playlist: Everything`. It opens the menu at the playlists.
 - **FR-2.3 (Progressive Loading):** Playlists shall load one after another while the list fills, then the artist genres in batches of `50`. A bar shall show what is loading and how far it is.
 - **FR-2.4 (Source Playlist Attribution & Hover Popover):** Each song shall display its primary source playlist and a `+N` badge (e.g., `Liked Songs +3`). Hovering over the badge shall display a rich popover listing every playlist containing that track.
 

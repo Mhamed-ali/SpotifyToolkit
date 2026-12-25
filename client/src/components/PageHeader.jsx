@@ -1,8 +1,8 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Music } from 'lucide-react';
 
 /**
  * The title of a tool. `scope` names the playlists it looks at. On phones, where the playlists are
- * not in view, `onChangeScope` opens the menu to choose others.
+ * not in view, a button shows that name, and `onChangeScope` opens the menu to choose others.
  */
 function PageHeader({ title, count, scope, onChangeScope, text, children }) {
     return (
@@ -13,9 +13,11 @@ function PageHeader({ title, count, scope, onChangeScope, text, children }) {
                     {count !== undefined && <span className="count" data-testid="count">{count.toLocaleString()}</span>}
                 </h1>
                 {scope && onChangeScope && (
-                    <button type="button" className="scope" onClick={onChangeScope} title="Choose playlists">
-                        <span className="ellipsis" dir="auto">{scope}</span>
-                        <ChevronDown size={16} aria-hidden="true" />
+                    <button type="button" className="button scope" onClick={onChangeScope} title="Choose playlists">
+                        <Music size={18} aria-hidden="true" />
+                        <span className="scope-label">Playlist:</span>
+                        <span className="grow ellipsis" dir="auto">{scope}</span>
+                        <ChevronDown size={18} aria-hidden="true" />
                     </button>
                 )}
                 {text && <p className="page-text">{text}</p>}

@@ -27,13 +27,26 @@ test('The tabs and the menu open every tool', async ({ app, page }) => {
     await expect(app.titles).toHaveText(['Kifak Inta']);
 });
 
-test('The playlist name under the title opens the menu to choose another', async ({ app }) => {
+test('The button under the title names the playlist, and opens the menu at the playlists to choose another', async ({ app, page }) => {
+    // Too small for the tools and the playlists together
+    await page.setViewportSize({ width: 390, height: 560 });
     await app.start(library());
-    await tab(app, 'Arabic').click();
-    await app.button('Everything', { exact: true }).click();
+    const firstTool = page.getByRole('navigation', { name: 'Tools', exact: true }).getByRole('button', { name: 'Home' });
+    for (const tool of ['All songs', 'Arabic songs', 'Duplicates', 'Insights']) {
+        await app.go(tool);
+        await app.button('Playlist: Everything', { exact: true }).click();
+        await expect(app.playlistRow('Party')).toBeInViewport({ ratio: 1 });
+        await expect(firstTool).not.toBeInViewport();
+        await page.keyboard.press('Escape');
+        await app.openMenu();
+        await expect(firstTool).toBeInViewport({ ratio: 1 });
+        await page.keyboard.press('Escape');
+    }
+    await app.go('Arabic songs');
+    await app.button('Playlist: Everything', { exact: true }).click();
     await app.playlistRow('Party').click();
     await expect(app.titles).toHaveText(['Ah W Noss']);
-    await expect(app.button('Party', { exact: true })).toBeVisible();
+    await expect(app.button('Playlist: Party', { exact: true })).toBeVisible();
 });
 
 test('Shuffle a playlist and save it with taps', async ({ app }) => {
