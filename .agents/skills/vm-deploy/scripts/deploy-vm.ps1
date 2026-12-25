@@ -117,11 +117,21 @@ cd /home/ubuntu/spotifytoolkit/server
 pm2 start index.js --name "spotify-toolkit" --env production
 pm2 save
 
-sleep 2
-curl -s http://127.0.0.1:8888/health
+# Waits until the server answers, and fails when it does not
+curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8888/health
 echo ""
 pm2 list
 '@
 
 $remoteScript = $remoteScript.Replace('$BRANCH', $Branch).Replace("`r`n", "`n")
-$remoteScript | ssh -i $SshKey -o BatchMode=yes $VmHost "bash -s"
+
+# Sent as base64, because Windows PowerShell changes text that it pipes to a program: a mark in front of
+# the first line made the VM skip "set -e", so the deployment went on after an error
+$encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript))
+ssh -n -i $SshKey -o BatchMode=yes $VmHost "bash <(echo $encoded | base64 -d)"
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "==> Deployment FAILED (exit code $LASTEXITCODE). It stopped at the last step above." -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+Write-Host "==> Deployment of '$Branch' finished." -ForegroundColor Green
