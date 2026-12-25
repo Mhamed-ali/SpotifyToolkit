@@ -193,6 +193,15 @@ for (const [skin, colorScheme] of LOOKS) {
         await app.button('Log out').click();
         await expect(app.button('Continue with Spotify')).toBeVisible();
         await app.expectGoodLayout('the login page');
+        await app.button('Support the project').click();
+        await app.expectGoodLayout('the coming soon pop-up');
+        await page.keyboard.press('Escape');
+        await app.setContactKey('key-1');
+        await page.reload();
+        await page.getByText('What do you store?').click();
+        await app.expectGoodLayout('an answer and the contact form');
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' }).click();
+        await app.expectGoodLayout('the privacy policy');
     });
 }
 

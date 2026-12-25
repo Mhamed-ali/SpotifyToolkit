@@ -1154,57 +1154,6 @@ button.day:hover, .day[aria-pressed='true'] { outline: 2px solid var(--text); ou
 
 .skins-look .segments button { gap: 7px; }
 
-/* Login */
-.login {
-    display: grid;
-    gap: 18px;
-    width: min(540px, 100%);
-    min-height: 100dvh;
-    margin: 0 auto;
-    padding: 40px 20px;
-    align-content: center;
-    justify-items: start;
-}
-
-.login h1 {
-    margin-top: 22px;
-    font-size: clamp(32px, 7vw, 46px);
-    line-height: 1.12;
-    letter-spacing: -0.03em;
-}
-
-.login-text {
-    max-width: 46ch;
-    font-size: 17px;
-    color: var(--muted);
-}
-
-.login form { display: grid; gap: 8px; width: 100%; }
-
-.input-row { display: flex; gap: 8px; }
-.input-row input { flex: 1; }
-.input-row input, .input-row .button { min-height: 46px; }
-
-.starts {
-    width: 100%;
-    margin: 14px 0 6px;
-    border-top: 1px solid var(--line);
-}
-
-.starts li { border-bottom: 1px solid var(--line); }
-
-.starts button {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    width: 100%;
-    padding: 13px 4px;
-}
-
-.starts svg { flex: none; color: var(--accent); }
-.starts .grow > * { display: block; }
-.starts button:hover strong { text-decoration: underline; }
-
 @media (max-width: 860px) {
     .panel { padding: 15px 16px; }
     .charts, .charts.two, .compare-pickers { grid-template-columns: minmax(0, 1fr); }

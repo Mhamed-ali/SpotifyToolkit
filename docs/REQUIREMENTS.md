@@ -25,6 +25,10 @@ What was left out, and why, is in **[Dropped Features](./DROPPED_FEATURES.md)**.
   - `user-top-read`, `user-read-recently-played`
 - **FR-1.3 (Automatic 401 Token Refresh):** The client (`client/src/services/spotify.service.js`) shall transparently intercept `401 Unauthorized` responses, request a fresh access token via `POST /api/auth/session`, keep it in memory only, and retry the failed request without losing user state. When the login itself has ended, the client shall say so and return to the login screen.
 - **FR-1.4 (External Playlist Link Loader):** Users shall be able to paste a playlist link in any form Spotify gives, a URI or an ID, before or after login. Anything else shall be refused with an explanation.
+- **FR-1.5 (Page Before the Login):** Below the login, the tools and the playlist link, visitors shall see what the toolkit does, how their songs stay safe, that they log in at Spotify, and answers to frequent questions. What it says about storage and safety shall match what the app does.
+- **FR-1.6 (Privacy Policy):** The address `/#privacy` shall say what the browser keeps, what the server sees, who else receives something, and how to delete it. A change to what is stored or sent shall change this page too.
+- **FR-1.7 (Contact Form):** Visitors shall be able to send a name, an email address and a message. The form shall say that a message was sent only after the mail service confirmed it. Otherwise it shall keep the text and say what happened. Without a key for the mail service, the form shall be off and say so.
+- **FR-1.8 (Not There Yet):** A link in the footer to something that does not exist yet shall open a "Coming soon" pop-up.
 
 ---
 

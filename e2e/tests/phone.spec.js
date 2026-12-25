@@ -141,6 +141,21 @@ for (const [skin, colorScheme, width] of LOOKS) {
         await app.expectGoodLayout('the themes');
     });
 
+    test(`The pages before the login fit and are readable in ${skin}, ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: 700 });
+        await app.setContactKey('key-1');
+        await app.open(Object.assign(library(), { isLoggedIn: false }), inSkin(skin));
+        await page.getByText('What do you store?').click();
+        await app.expectGoodLayout('the login page');
+        await app.button('Support the project').click();
+        await app.expectGoodLayout('the coming soon pop-up');
+        await page.keyboard.press('Escape');
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' }).click();
+        await expect(app.heading).toHaveText('Privacy policy');
+        await app.expectGoodLayout('the privacy policy');
+    });
+
     test(`Every chart in Insights fits and is readable in ${skin}, ${colorScheme} on a phone ${width} wide`, async ({ app, page }) => {
         await page.emulateMedia({ colorScheme });
         await page.setViewportSize({ width, height: 700 });
@@ -175,7 +190,7 @@ for (const [skin, colorScheme, width] of LOOKS) {
 for (const { id: skin } of SKINS) {
     test(`Everything that can be tapped is big enough for a finger in ${skin}`, async ({ app, page }) => {
         await app.start(library(), inSkin(skin));
-        const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, summary, .song-group-head label, .song-link')]
+        const small = () => page.evaluate(() => [...document.querySelectorAll('button, select, input, textarea, summary, .song-group-head label, .song-link, .site-footer a, .back')]
             .filter(el => el.checkVisibility({ visibilityProperty: true }))
             // A tick box is as big as its row or label
             .filter(el => !(el.matches('input') && el.closest('.song, label')))
@@ -194,5 +209,13 @@ for (const { id: skin } of SKINS) {
         expect(await small(), 'the menu').toEqual([]);
         await app.button('Theme', { exact: true }).click();
         expect(await small(), 'the themes').toEqual([]);
+        await page.keyboard.press('Escape');
+        await app.openMenu();
+        await app.button('Log out').click();
+        await expect(app.button('Continue with Spotify')).toBeVisible();
+        expect(await small(), 'the login page').toEqual([]);
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' }).click();
+        await expect(app.heading).toHaveText('Privacy policy');
+        expect(await small(), 'the privacy policy').toEqual([]);
     });
 }

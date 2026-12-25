@@ -202,6 +202,13 @@ A period is a value of the "date added" filter, so the numbers, the charts and t
 - **Smart playlists** cannot be made from a country or a day: countries are not known until that view is opened, and no songs are added to a day in the past.
 - **Monthly recaps** (`monthlyRecaps`) cover every month with songs, whatever the period is.
 
+### 3.10 👋 Before the Login (`LoginScreen.jsx` + `components/welcome/`)
+`LoginScreen.jsx` shows the login, and below it the points, questions, contact form and footer from `components/welcome/`. Their styles are in `styles/welcome.css`, and the name of the maker is in `config/site.js`.
+
+- **Privacy policy:** the page changes with the part of the address after `#` (`useHash.js`), so `/#privacy` works without a change to Nginx. `PrivacyPage.jsx` describes what the app stores and sends, so it changes together with that.
+- **Contact form:** the browser sends the message to [Web3Forms](https://web3forms.com), which emails it (`contact.service.js`). The key is in the `contact-form-key` tag of `client/index.html`. It is public, and does not show the address the messages go to. While it is empty, the form is off and the privacy policy leaves Web3Forms out.
+- **Not there yet:** in `SiteFooter.jsx`, a link without an `href` opens the "Coming soon" pop-up. Give it an `href` when its page exists.
+
 ---
 
 ## 4. Production Deployment Architecture (`https://toolify.ddns.net`)

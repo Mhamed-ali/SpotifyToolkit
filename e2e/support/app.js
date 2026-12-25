@@ -21,6 +21,15 @@ class App {
         page.on('pageerror', error => this.errors.push(String(error)));
     }
 
+    /** Switches the contact form on with a key, or off with ''. Call it before `open`. */
+    async setContactKey(key) {
+        await this.page.route(url => url.pathname === '/', async route => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(/(name="contact-form-key" content=")[^"]*/, `$1${key}`);
+            return route.fulfill({ response, body });
+        });
+    }
+
     /** Opens the app with a FakeSpotify. `storage` fills the browser's storage first. */
     async open(spotify, { path = '/', storage = {} } = {}) {
         this.spotify = spotify;

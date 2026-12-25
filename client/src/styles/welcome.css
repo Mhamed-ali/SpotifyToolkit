@@ -1,0 +1,243 @@
+/* Everything before the login: the start, what the toolkit is, contact, the privacy policy and the footer */
+.login {
+    display: grid;
+    gap: 18px;
+    align-content: center;
+    justify-items: start;
+    min-height: 100dvh;
+}
+
+.login,
+.welcome {
+    width: min(1080px, 100%);
+    margin: 0 auto;
+    padding: 0 24px;
+}
+
+.welcome {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+
+.welcome > main { flex: 1; }
+
+.welcome a {
+    color: var(--accent);
+    text-underline-offset: 3px;
+}
+
+.start {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 40px 72px;
+    padding: 72px 0 64px;
+}
+
+.start-lead {
+    display: grid;
+    gap: 18px;
+    justify-items: start;
+}
+
+.start h1 {
+    margin-top: 22px;
+    font-size: clamp(32px, 7vw, 50px);
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+}
+
+.login-text {
+    max-width: 46ch;
+    font-size: 17px;
+    color: var(--muted);
+}
+
+.start form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+.input-row { display: flex; gap: 8px; }
+.input-row input { flex: 1; }
+.input-row input, .input-row .button { min-height: 46px; }
+
+.starts {
+    margin-bottom: 24px;
+    border-top: 1px solid var(--line);
+}
+
+.starts li { border-bottom: 1px solid var(--line); }
+
+.starts button {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 13px 4px;
+}
+
+.starts svg { flex: none; color: var(--accent); }
+.starts .grow > * { display: block; }
+.starts button:hover strong { text-decoration: underline; }
+
+.points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px 40px;
+    padding: 48px 0;
+    border-top: 1px solid var(--line);
+}
+
+.points svg { color: var(--accent); }
+.points h2 { margin: 10px 0 6px; }
+.points p { color: var(--muted); }
+
+/* A heading, with what belongs to it beside it */
+.welcome-section {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 20px 40px;
+    padding: 48px 0;
+    border-top: 1px solid var(--line);
+}
+
+.welcome-section > :nth-child(2) { grid-column: 2 / -1; }
+
+/* The themes have sizes of their own for every h2 */
+.welcome .welcome-section h2 { margin-bottom: 6px; font-size: 24px; }
+.welcome .privacy h2 { margin-top: 18px; font-size: 20px; }
+.welcome .site-footer h2 { margin-bottom: 4px; font-size: 14px; }
+
+.questions details:not(:last-child) { border-bottom: 1px solid var(--line); }
+.questions details:first-child { margin-top: -12px; }
+
+.questions summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 52px;
+    padding: 10px 2px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary:hover { text-decoration: underline; }
+
+.questions summary::after {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin: -4px 4px 0;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.questions [open] summary::after {
+    margin-top: 4px;
+    transform: rotate(225deg);
+}
+
+.questions details p {
+    max-width: 68ch;
+    padding: 0 2px 18px;
+    color: var(--muted);
+}
+
+.welcome-section fieldset {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.welcome-section :is(input, textarea) { width: 100%; }
+
+.welcome-section fieldset:disabled .field { opacity: 0.6; }
+.welcome-section fieldset > :nth-child(n + 3) { grid-column: 1 / -1; }
+.welcome-section fieldset > .button { justify-self: start; min-height: 46px; padding: 0 24px; }
+.welcome-section .error { margin-top: 14px; }
+
+.contact-off {
+    margin-bottom: 18px;
+    padding-inline-start: 14px;
+    border-inline-start: 3px solid var(--warn);
+}
+
+.privacy {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+    justify-items: start;
+    max-width: 72ch;
+    padding: 40px 0 56px;
+}
+
+.privacy ul { display: grid; gap: 10px; }
+
+.privacy li {
+    padding-inline-start: 16px;
+    border-inline-start: 2px solid var(--line-strong);
+}
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+}
+
+.site-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+    gap: 28px 40px;
+    padding: 36px 0 48px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+}
+
+.site-footer :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.site-footer :is(a, button):hover { color: var(--text); text-decoration: underline; }
+
+.heart {
+    flex: none;
+    color: var(--danger);
+    fill: currentColor;
+}
+
+.site-footer p .heart { vertical-align: -2px; }
+
+.soon { font: 600 22px/1.3 var(--font-title); }
+
+@media (max-width: 860px) {
+    .login, .welcome { padding-inline: 20px; }
+
+    .start {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 36px 0 40px;
+    }
+
+    .points, .welcome-section { grid-template-columns: minmax(0, 1fr); padding: 36px 0; }
+    .welcome-section { gap: 14px; }
+    .welcome-section > :nth-child(2) { grid-column: auto; }
+    .welcome-section fieldset { grid-template-columns: minmax(0, 1fr); }
+    .questions details:first-child { margin-top: 0; }
+
+    .site-footer { grid-template-columns: 1fr 1fr; }
+    .site-footer > p { grid-column: 1 / -1; }
+    .site-footer :is(a, button), .back { min-width: 44px; min-height: 44px; }
+}

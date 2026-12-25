@@ -203,7 +203,8 @@
         background: var(--surface);
     }
 
-    input:is([type='search'], [type='text']),
+    input:is([type='search'], [type='text'], [type='email']),
+    textarea,
     select {
         border: 0;
         background-color: var(--surface);

@@ -41,7 +41,7 @@ strong {
     font-weight: 600;
 }
 
-button, input, select {
+button, input, select, textarea {
     font: inherit;
     color: inherit;
 }
@@ -61,6 +61,8 @@ button:disabled {
 
 input[type='text'],
 input[type='search'],
+input[type='email'],
+textarea,
 select {
     min-height: 40px;
     min-width: 0;
@@ -68,6 +70,11 @@ select {
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-small);
     background-color: var(--surface);
+}
+
+textarea {
+    padding-block: 10px;
+    resize: vertical;
 }
 
 select {

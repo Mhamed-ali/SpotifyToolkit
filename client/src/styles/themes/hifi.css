@@ -314,7 +314,7 @@
         background: rgb(0 0 0 / 0.6);
     }
 
-    .login h1 {
+    .start h1 {
         font-size: clamp(30px, 7vw, 44px);
     }
 
