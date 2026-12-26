@@ -1,0 +1,66 @@
+# Runs every test for each push. The deploy to the live site runs only the first job's tests
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: Server and logic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '*/package-lock.json'
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+      - run: npm ci
+        working-directory: client
+      - run: npm run lint
+        working-directory: client
+      - run: npm test
+        working-directory: client
+      # Holes in what visitors receive. The tools for building and testing are not part of that
+      - run: npm audit --omit=dev
+        working-directory: client
+      - run: npm audit --omit=dev
+        working-directory: server
+
+  screens:
+    name: Screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '*/package-lock.json'
+      - run: npm ci
+        working-directory: client
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
+      # What the screen looked like when a test failed
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: failed-screens
+          path: e2e/results
+          retention-days: 7

@@ -1,6 +1,6 @@
 # 🎧 Spotify Toolkit 3.0
 
-Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts what you liked, replaces songs that no longer play, and keeps playlists up to date. It works with libraries of thousands of songs, and saves a backup before it changes a playlist, so every change can be undone.
+Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts what you liked, replaces songs that no longer play, and keeps playlists up to date. It works with libraries of thousands of songs, and saves a backup before it changes a playlist, so its songs and their order can be put back.
 
 🌐 **Live:** [https://toolify.ddns.net](https://toolify.ddns.net)
 
@@ -24,7 +24,7 @@ Puts a Spotify library in order: finds Arabic songs, removes duplicates, sorts w
 
 **Excel:** exports the ticked songs, the list you see, or from Home your whole library with an overview and a sheet for each playlist. The file has filters, real lengths and dates that Excel can sort and add up, and links to Spotify. You choose the columns.
 
-**For every change:** the playlist is read again first, a backup is saved, only what Spotify confirmed is reported, and **Undo** puts it back. The last 40 backups can be saved to a file and used in another browser.
+**For every change:** the playlist is read again first, a backup is saved, only what Spotify confirmed is reported, and **Undo** puts it back. Undo does not delete playlists: a new playlist has no Undo, and one that a move made stays, without the songs that go back. The backups of the last 40 changes can be saved to a file and used in another browser.
 
 **On every song:** the cover plays it, and the button at the end opens it in Spotify. A click anywhere else ticks it. With Shift, a click ticks all songs since the last one.
 
@@ -70,7 +70,9 @@ The screen tests (`e2e/`) use the app the way a person does, on a computer and o
 
 **A new feature needs a test:** its logic in `client/tests`, and what the user does and sees in `e2e/tests`.
 
-**Known bugs have tests too**, which say what should happen: in `e2e/tests/known-bugs.spec.js`, and in the logic tests marked `todo`. They do not make a run fail. After a fix, the screen test turns red until its `test.fail` becomes `test`.
+**A known bug can have a test too,** which says what should happen: with `test.fail` in the screen tests, and `todo` in the logic tests. It does not make a run fail. After a fix, the screen test turns red until its `test.fail` becomes `test`.
+
+**On GitHub** all of them run for each push (`.github/workflows/tests.yml`). The result is under Actions, and next to the commit. A deploy runs only the tests of the logic, so look there first.
 
 ## 🌿 Branches
 

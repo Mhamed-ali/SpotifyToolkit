@@ -22,8 +22,8 @@ function Notice({ title, children, action, onAction }) {
     );
 }
 
-/** Says what is missing from the lists below, so that nobody trusts a count that is too low. */
-function Notices({ status, isForbidden, isPartial, problems, uncheckedCount, explainsUnreadable, onRefresh, onRetry, onCheckAgain }) {
+/** Says what is missing from the lists below, so that nobody trusts a count that is wrong. */
+function Notices({ status, isForbidden, isPartial, hasProfile, isUnsorted, problems, uncheckedCount, explainsUnreadable, onRefresh, onRetry, onCheckAgain }) {
     const unfinished = problems.filter(problem => problem.kind !== 'no-access');
     const missingSongs = unfinished.reduce((sum, problem) => sum + (problem.missing || 0), 0);
     const unreadable = problems.filter(problem => problem.kind === 'no-access');
@@ -32,12 +32,17 @@ function Notices({ status, isForbidden, isPartial, problems, uncheckedCount, exp
         <>
             {isForbidden && (
                 <Notice title="This Spotify account is not registered (403)" action="Switch account" onAction={() => goToSpotifyLogin()}>
-                    While the app is in Development Mode, Spotify only answers accounts whose email is added in the Spotify Developer Dashboard under User Management. Add this account there, or switch to one that is.
+                    While the app is in Spotify’s Personal tier, which used to be called Development Mode, Spotify only answers accounts whose email is added in the Spotify Developer Dashboard under User Management. Add this account there, or switch to one that is.
                 </Notice>
             )}
             {status === 'failed' && (
                 <Notice title="Your library could not be loaded" action="Try again" onAction={onRefresh}>
                     Spotify did not answer. Nothing was changed.
+                </Notice>
+            )}
+            {!hasProfile && !isForbidden && status === 'ready' && (
+                <Notice title="Your profile could not be loaded" action="Try again" onAction={onRefresh}>
+                    Without it, the app does not know which playlists are yours, so it cannot change them.
                 </Notice>
             )}
             {isPartial && !isForbidden && status === 'ready' && (
@@ -48,7 +53,9 @@ function Notices({ status, isForbidden, isPartial, problems, uncheckedCount, exp
             {unfinished.length > 0 && (
                 <Notice title="Not everything could be loaded" action="Try again" onAction={onRetry}>
                     {nameList(unfinished)} {unfinished.length === 1 ? 'is' : 'are'} incomplete
-                    {missingSongs > 0 && ` (${missingSongs.toLocaleString()} songs missing)`}, so the counts below are too low.
+                    {missingSongs > 0 && ` (${missingSongs.toLocaleString()} songs missing)`}, so {isUnsorted
+                        ? `some of these songs may already be in ${unfinished.length === 1 ? 'it' : 'them'}.`
+                        : 'the counts below may be wrong.'}
                 </Notice>
             )}
             {uncheckedCount > 0 && (

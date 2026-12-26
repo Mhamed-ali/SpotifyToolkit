@@ -21,7 +21,7 @@ This skill automates deploying and updating **Spotify Toolkit** on the Oracle Cl
 | **Domain & SSL** | `https://toolify.ddns.net` (No-IP DDNS `A` record $\rightarrow$ `152.67.91.217`, Let's Encrypt Certbot SSL) |
 | **SSH Key** | `C:\Users\moham\OneDrive\Desktop\spotifytoolkit2\ssh-key-2026-06-05.key` |
 | **VM Repo Path** | `/home/ubuntu/spotifytoolkit` (`https://github.com/Mhamed-ali/SpotifyToolkit.git`) |
-| **Web Server (Nginx)** | `/etc/nginx/sites-available/toolify` serves `/home/ubuntu/spotifytoolkit/client/dist` directly and proxies `/login`, `/callback`, `/api/auth/*`, `/refresh_token`, and `/health` to `http://127.0.0.1:8888` |
+| **Web Server (Nginx)** | `/etc/nginx/sites-available/toolify` serves `/home/ubuntu/spotifytoolkit/client/dist` directly and proxies `/login`, `/callback`, `/api/auth/*`, and `/health` to `http://127.0.0.1:8888`. Its settings are in [toolify.conf](./nginx/toolify.conf) |
 | **Process Manager** | PM2 (`spotify-toolkit`) running `server/index.js` on `PORT=8888`, `USE_HTTPS=false` |
 
 ---
@@ -37,7 +37,7 @@ git checkout production
 git pull --ff-only origin production
 git checkout -b <feature-name>
 ```
-When the feature is approved and the unit tests pass, bring it into `production` and push:
+When the feature is approved and all tests pass (on GitHub under Actions, or with `npm test` and `npm run test:screens`), bring it into `production` and push:
 ```powershell
 git checkout production
 git merge <feature-name>
@@ -71,7 +71,7 @@ It stops at the first step that fails, says `Deployment FAILED`, and returns the
    - Installs `server` and `client` npm packages.
    - Runs `npm test` in both `server/` and `client/`. When a test fails, the live site keeps running the old version.
    - Builds `client/dist` with `NODE_OPTIONS="--max-old-space-size=768" npm run build`.
-5. **Nginx Static + Reverse Proxy Setup:** Updates `/etc/nginx/sites-available/toolify`, validates with `sudo nginx -t`, renews the Let's Encrypt certificate if it is due (`certbot renew`), and reloads Nginx (`sudo systemctl reload nginx`).
+5. **Nginx Static + Reverse Proxy Setup:** Copies [toolify.conf](./nginx/toolify.conf) to `/etc/nginx/sites-available/toolify`, so change the settings in that file and not on the VM. Validates with `sudo nginx -t`, and if that fails, puts the old file back and stops. Then renews the Let's Encrypt certificate if it is due (`certbot renew`), and reloads Nginx (`sudo systemctl reload nginx`).
 6. **PM2 Reload:** Starts or restarts the `spotify-toolkit` Express backend on port `8888` and saves the PM2 process list (`pm2 save`). Then waits until `/health` answers.
 
 ---
@@ -88,3 +88,26 @@ After running the deployment, always verify:
    curl.exe -s https://toolify.ddns.net/health
    ```
    Expected JSON: `{"message":"Spotify Toolkit Auth Server is running","providers":{"spotify":true}}`
+3. **Compression, caching and headers:**
+   ```powershell
+   curl.exe -s -o NUL -D - -H "Accept-Encoding: gzip" https://toolify.ddns.net/
+   ```
+   The answer has `Content-Encoding: gzip`, `Cache-Control: no-cache`, `X-Frame-Options: DENY` and `Strict-Transport-Security`.
+
+---
+
+## 5. Security Updates of the VM
+
+The normal support of Ubuntu 20.04 ended in May 2025. It still gets security updates with **Ubuntu Pro**, which is free on up to five machines. Check it on the VM:
+
+```bash
+pro status
+```
+
+If it says that the machine is not attached, the VM gets no security updates. Ask the user first, because it needs their own Ubuntu account, and the updates change the VM:
+
+1. Run `sudo pro attach` on the VM. It shows a code, which the user enters at [ubuntu.com/pro/attach](https://ubuntu.com/pro/attach) with their own account. This switches the security updates on.
+2. Install what is waiting: `sudo apt update && sudo apt upgrade`.
+3. Restart the VM if `/var/run/reboot-required` exists. Make sure that PM2 starts with the VM first (`pm2 startup` and `pm2 save`), then check the site as in part 4.
+
+The other way is a newer Ubuntu, on a new VM next to the old one.

@@ -23,7 +23,7 @@ function Collage({ covers }) {
     );
 }
 
-/** What was added in each month. `onSave(recap)` gets an entry of monthlyRecaps, and `onOpen` its id. */
+/** What was added in each month. `onSave(recap)` gets an entry of monthlyRecaps, and is null while songs still load. `onOpen` gets its id. */
 function Recaps({ tracks, onOpen, onSave }) {
     const recaps = useMemo(() => monthlyRecaps(tracks), [tracks]);
     const [isAllShown, setIsAllShown] = useState(false);
@@ -46,7 +46,7 @@ function Recaps({ tracks, onOpen, onSave }) {
                         <span className="note">{plural(recap.tracks.length, 'song')}, {recap.duration}</span>
                         <span className="note recap-artists" dir="auto">{recap.artists.join(', ')}</span>
                         <span className="recap-actions">
-                            <Button aria-label={`Save ${recap.name} as a playlist`} onClick={() => onSave(recap)}>Save</Button>
+                            <Button aria-label={`Save ${recap.name} as a playlist`} disabled={!onSave} onClick={() => onSave(recap)}>Save</Button>
                             <Button kind="quiet" aria-label={`Open ${recap.name}`} onClick={() => onOpen(recap.id)}>Open</Button>
                         </span>
                     </li>

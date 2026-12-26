@@ -169,6 +169,7 @@ const VIEW_COMPONENTS = {
 /**
  * One chart of the songs, which `view` divides in different ways. Choosing a part filters the list below.
  * `results` is `{ count, onShow, onSave, onClear }` when the list has a filter, and null without one.
+ * `onSave` is null while songs still load.
  */
 function Explorer({ view, onChangeView, results, ...props }) {
     const ChosenView = VIEW_COMPONENTS[view];
@@ -183,7 +184,7 @@ function Explorer({ view, onChangeView, results, ...props }) {
                 <div className="panel-foot explorer-results">
                     <strong role="status">{plural(results.count, 'song')} chosen</strong>
                     <span className="explorer-actions">
-                        <Button kind="primary" disabled={results.count === 0} onClick={results.onSave}>Save as playlist</Button>
+                        <Button kind="primary" disabled={!results.onSave || results.count === 0} onClick={results.onSave}>Save as playlist</Button>
                         <Button onClick={results.onShow}>Show songs</Button>
                         <Button kind="quiet" aria-label="Clear filters" onClick={results.onClear}>Clear</Button>
                     </span>

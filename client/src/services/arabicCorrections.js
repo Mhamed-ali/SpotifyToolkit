@@ -4,14 +4,14 @@
  */
 export const NO_CORRECTIONS = { tracks: {}, artists: {} };
 
-const storageKey = (userId) => `toolkit_arabic_corrections_${userId}`;
+export const correctionsKey = (userId) => `toolkit_arabic_corrections_${userId}`;
 
 const mainArtistOf = (track) => track?.artists?.[0];
 const trackKey = (track) => track?.id || track?.uri;
 
 export const loadCorrections = (userId, storage = localStorage) => {
     try {
-        const saved = JSON.parse(storage.getItem(storageKey(userId)));
+        const saved = JSON.parse(storage.getItem(correctionsKey(userId)));
         return { tracks: { ...saved?.tracks }, artists: { ...saved?.artists } };
     } catch {
         return NO_CORRECTIONS;
@@ -20,7 +20,7 @@ export const loadCorrections = (userId, storage = localStorage) => {
 
 /** Throws if the browser cannot save them. */
 export const saveCorrections = (userId, corrections, storage = localStorage) =>
-    storage.setItem(storageKey(userId), JSON.stringify(corrections));
+    storage.setItem(correctionsKey(userId), JSON.stringify(corrections));
 
 /** The user's answer for a song: true, false, or undefined if they gave none. A song's own answer comes first. */
 export const findCorrection = (corrections, track) =>

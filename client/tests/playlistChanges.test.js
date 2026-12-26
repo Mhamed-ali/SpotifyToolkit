@@ -117,6 +117,15 @@ test('Replace: takes the old place, and never deletes when the new song was not 
     assert.deepEqual(refused.ids('p'), ['a', 'dead', 'b']);
 });
 
+test('Remove from Liked Songs: a list that did not load completely is not taken for all of them', async () => {
+    const tracks = [song('a'), song('b'), song('c')];
+    const spotify = fakeSpotify({ [PLAYLIST_IDS.LIKED_SONGS]: tracks });
+    const job = removalJob(PLAYLIST_IDS.LIKED_SONGS, tracks.slice(0, 2), [0]);
+    const [result] = await removeSongs(spotify.ctx, [{ ...job, isIncomplete: true }]);
+    assert.equal(result.changed, 1);
+    assert.equal(result.items, null, 'unknown, so that the app loads them again');
+});
+
 test('Replace: in Liked Songs the new song is liked first, and in a playlist a refused delete leaves both', async () => {
     const liked = PLAYLIST_IDS.LIKED_SONGS;
     const tracks = [song('a'), song('dead'), song('b')];

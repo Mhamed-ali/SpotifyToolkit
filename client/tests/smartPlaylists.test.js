@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PLAYLIST_IDS } from '../src/models/Playlist.js';
 import { NO_CORRECTIONS } from '../src/services/arabicCorrections.js';
 import {
-    canBeRule, createRule, describeRule, findNewSongs, loadRules, markUpdated, saveRules
+    canBeRule, createRule, describeRule, findNewSongs, loadRules, markUndone, markUpdated, saveRules
 } from '../src/services/smartPlaylists.js';
 import { NO_FILTERS } from '../src/services/trackViews.js';
 import { loaded, memoryStorage, song } from './helpers.js';
@@ -41,6 +41,34 @@ test('Smart playlists: a song that the user took out does not come back', () => 
     const found = findNewSongs(first, context(songs));
     assert.deepEqual(idsOf(found), ['2']);
     assert.deepEqual(findNewSongs(markUpdated(first, found), context(songs)), []);
+});
+
+test('Smart playlists: a period counts the songs that others add, if the rule only looks at playlists of others', () => {
+    const now = Date.parse('2026-12-25T12:00:00Z');
+    const old = Date.parse('2020-01-01T00:00:00Z');
+    const added = (items, at) => items.map(item => ({ ...item, _addedAtMs: at }));
+    const others = {
+        ...context({}),
+        songs: { friend: [...added(loaded('friend', [song('1')]), now - 1000), ...added(loaded('friend', [song('2')]), old)], smart: [] },
+        canEdit: playlist => playlist.id !== 'friend',
+        isMine: copy => copy.sourcePlaylist.id !== 'friend',
+        now
+    };
+    const recent = { workflow: 'insights', filters: { ...NO_FILTERS, added: '30d' } };
+    assert.deepEqual(idsOf(findNewSongs(rule({ ...recent, scope: ['friend'] }), others)), ['1']);
+    // With playlists of the user, only the days of the user count, as in Insights
+    const both = { ...others, songs: { ...others.songs, mine: added(loaded('mine', [song('3')]), now - 1000) } };
+    assert.deepEqual(idsOf(findNewSongs(rule(recent), both)), ['3']);
+});
+
+test('Smart playlists: songs of an update that was undone are offered again', () => {
+    const first = rule({ items: loaded(LIKED, [habibi('1')]) });
+    const updated = markUpdated(first, loaded(LIKED, [habibi('2')]));
+    const songs = { [LIKED]: [habibi('1'), habibi('2')], smart: [] };
+    assert.deepEqual(findNewSongs(updated, context(songs)), []);
+    const undone = markUndone(updated, ['spotify:track:2']);
+    assert.deepEqual(idsOf(findNewSongs(undone, context(songs))), ['2']);
+    assert.deepEqual(undone.seen, ['1']);
 });
 
 test('Smart playlists: genres and unsorted songs work as rules, and local files are left out', () => {

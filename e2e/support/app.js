@@ -19,6 +19,8 @@ class App {
         this.isPhone = isPhone;
         this.errors = [];
         page.on('pageerror', error => this.errors.push(String(error)));
+        // Something that contentPolicy.js forgot, or that should not be in the page
+        page.on('console', message => message.text().includes('Content Security Policy') && this.errors.push(message.text()));
     }
 
     /** Switches the contact form on with a key, or off with ''. Call it before `open`. */

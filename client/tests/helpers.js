@@ -62,13 +62,14 @@ export const fakeSpotify = (playlists, fail = () => null) => {
     return { ctx, calls, backups, ids: id => state[id].map(t => t.id) };
 };
 
-/** Like localStorage, with room for `limit` characters per entry. */
+/** Like localStorage, with room for `limit` characters. */
 export const memoryStorage = (limit = Infinity) => {
     const data = {};
     return {
         getItem: key => data[key] ?? null,
         setItem: (key, value) => {
-            if (value.length > limit) throw new Error('Quota');
+            const others = Object.entries(data).filter(([other]) => other !== key);
+            if (others.reduce((sum, [, text]) => sum + text.length, value.length) > limit) throw new Error('Quota');
             data[key] = value;
         },
         removeItem: key => delete data[key]

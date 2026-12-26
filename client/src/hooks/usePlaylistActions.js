@@ -18,6 +18,9 @@ const logger = createClientLogger('PlaylistActions');
 
 const LONG_TOAST_MS = 12000;
 const DESCRIPTION = 'Created with Spotify Toolkit';
+// The newest backup is of the undo itself, so it is not the one to choose there
+const TRY_UNDO_AGAIN = 'Choose Undo to try again, or find this change in Backups.';
+const explainFailure = (error) => explainError(error) || 'Spotify refused the change';
 const plural = (count, word) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 
 /**
@@ -39,8 +42,11 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
         onChanged();
     }, [findPlaylist, store, onChanged]);
 
-    /** Runs `action(ctx)`. `ctx.change` holds the backups it makes, which together can undo it. */
-    const run = async (name, action, describeFailure) => {
+    /**
+     * Runs `action(ctx)`. `ctx.change` holds the backups it makes, which together can undo it. `toRepeat`
+     * is the change that a failed undo was about.
+     */
+    const run = async (name, action, describeFailure, toRepeat = null) => {
         const backups = [];
         const changeId = crypto.randomUUID?.() ?? `${Date.now()}`;
         setRunning(name);
@@ -53,7 +59,7 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
             });
         } catch (err) {
             logger.error(`"${name}" failed`, err);
-            showToast(`${describeFailure}: ${explainError(err) || 'Spotify refused the change'}.`, LONG_TOAST_MS);
+            showToast(`${describeFailure}: ${explainFailure(err)}.${toRepeat ? ` ${TRY_UNDO_AGAIN}` : ''}`, LONG_TOAST_MS, toRepeat);
             return false;
         } finally {
             setRunning(null);
@@ -72,7 +78,8 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
     const toJobs = (groups) => groups.map(({ playlist, copies }) => ({
         playlist,
         loadedItems: store.getSongs(playlist.id),
-        keys: new Set(copies.map(copy => copy._selectionKey))
+        keys: new Set(copies.map(copy => copy._selectionKey)),
+        isIncomplete: Boolean(store.problems[playlist.id])
     }));
 
     /** `groups` comes from planRemoval. */
@@ -134,7 +141,7 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
     const asNewPlaylist = (playlist, name, count) =>
         ({ ...playlist, name, tracks: { total: count }, owner: playlist.owner || { id: userId } });
 
-    /** Returns the new playlist, or false. */
+    /** Returns `{ playlist, missing }`, or false. `missing` holds the URIs of the songs that are not in it. */
     const create = (name, items) => run('create', async (ctx) => {
         const uris = [...new Set(items.map(item => item.track.uri))];
         const { playlist, added, missing, error } = await createPlaylistWithSongs(ctx, { name, description: DESCRIPTION, uris });
@@ -145,32 +152,38 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
         } else {
             report(ctx, `Created "${name}" with ${plural(added, 'song')}.`);
         }
-        return asNewPlaylist(playlist, name, added);
+        return { playlist: asNewPlaylist(playlist, name, added), missing };
     }, 'Could not create the playlist');
 
     /**
      * Moves songs to a playlist, or to a new one when `target` is a name. `groups` comes from
-     * planRemoval and says where they are taken out. Returns the target playlist, or false.
+     * planRemoval and says where they are taken out. Returns `{ playlist }` with the target, or false.
      */
     const move = (target, candidates, groups) => run('move', async (ctx) => {
         const isNew = typeof target === 'string';
         const playlist = isNew
             ? asNewPlaylist(await provider.createPlaylist(target, DESCRIPTION), target, 0)
             : target;
-        const { missing, items, error, removals } = await moveSongs(ctx, {
-            playlist,
-            candidates,
-            jobs: toJobs(groups.filter(group => group.playlist.id !== playlist.id))
-        });
+        const jobs = toJobs(groups.filter(group => group.playlist.id !== playlist.id));
+        let result;
+        try {
+            result = await moveSongs(ctx, { playlist, candidates, jobs });
+        } catch (err) {
+            if (!isNew) throw err;
+            logger.error('The new playlist stayed empty', err);
+            report(ctx, `Nothing was moved: ${explainFailure(err)}. The new playlist "${playlist.name}" is empty, so you can delete it in Spotify.`);
+            return { playlist };
+        }
+        const { missing, items, error, removals } = result;
         showContents([{ playlistId: playlist.id, items }, ...removals]);
         if (missing.length > 0 || !items) {
             logger.error('Songs did not arrive, so none were removed', error);
             report(ctx, `Not moved: ${missing.length > 0 ? `${plural(missing.length, 'song')} could not be added to` : 'Spotify did not confirm the songs in'} "${playlist.name}". Nothing was removed from the old place.`);
-            return isNew ? playlist : false;
+            return isNew && { playlist };
         }
         const { hasProblem, text } = describeChanges(removals, 'Moved');
         report(ctx, hasProblem ? `The songs are in "${playlist.name}" now. ${text}` : `Moved ${plural(new Set(candidates.map(item => item.track.uri)).size, 'song')} to "${playlist.name}".`);
-        return { ...playlist, tracks: { total: items.length } };
+        return { playlist: { ...playlist, tracks: { total: items.length } } };
     }, 'Nothing was moved');
 
     /** Saves a sort order for the whole playlist, including songs hidden by filters. */
@@ -207,25 +220,26 @@ export const usePlaylistActions = ({ provider, userId, findPlaylist, store, show
      * Undoes a change from listChanges. The playlist that was changed last goes back first, and it
      * stops when songs are missing, so that undoing a move never takes them out of both playlists.
      */
-    const undo = ({ id, backups }) => run(`undo ${id}`, async (ctx) => {
+    const undo = (change) => run(`undo ${change.id}`, async (ctx) => {
+        const { backups } = change;
         const unordered = [];
         for (const saved of [...backups].reverse()) {
             const { missing, orderRestored, items } = await restoreBackup(ctx, saved);
             showContents([{ playlistId: saved.playlistId, items }]);
             if (missing.length > 0) {
-                showToast(`${plural(missing.length, 'song')} could not be put back in "${saved.playlistName}". Try again from Backups.`, LONG_TOAST_MS);
+                showToast(`${plural(missing.length, 'song')} could not be put back in "${saved.playlistName}". ${TRY_UNDO_AGAIN}`, LONG_TOAST_MS, change);
                 return false;
             }
             if (orderRestored === false) unordered.push(`"${saved.playlistName}"`);
         }
         if (unordered.length > 0) {
-            showToast(`The songs are back, but maybe not in their earlier order in ${unordered.join(' and ')}. Undo again from Backups to finish.`, LONG_TOAST_MS);
+            showToast(`The songs are back, but maybe not in their earlier order in ${unordered.join(' and ')}. ${TRY_UNDO_AGAIN}`, LONG_TOAST_MS, change);
             return false;
         }
         const names = [...new Set(backups.map(saved => `"${saved.playlistName}"`))];
         showToast(`Undone. ${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} back as before.`, 6000);
         return true;
-    }, 'Could not undo all of it. Open Backups to finish');
+    }, 'Could not undo all of it', change);
 
     return { running, progress, remove, replace, addTo, create, move, saveOrder, undo };
 };

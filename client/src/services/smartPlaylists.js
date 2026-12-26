@@ -13,7 +13,7 @@ import { describeDate } from '../utils/formatters.js';
  * the rule has added, so that a song the user takes out of the playlist does not come back.
  */
 
-const storageKey = (userId) => `toolkit_smart_${userId}`;
+export const rulesKey = (userId) => `toolkit_smart_${userId}`;
 
 /** The tools whose lists can be saved as a rule. */
 const SMART_WORKFLOWS = ['songs', 'arabic', 'insights', 'unsorted'];
@@ -34,7 +34,7 @@ const isRule = (rule) =>
 /** Entries that are damaged, or that a later version wrote, are left out. */
 export const loadRules = (userId, storage = localStorage) => {
     try {
-        const saved = JSON.parse(storage.getItem(storageKey(userId)));
+        const saved = JSON.parse(storage.getItem(rulesKey(userId)));
         return Array.isArray(saved)
             ? saved.filter(isRule).map(rule => ({ ...rule, filters: { ...NO_FILTERS, ...rule.filters } }))
             : [];
@@ -45,7 +45,7 @@ export const loadRules = (userId, storage = localStorage) => {
 
 /** Throws if the browser cannot save them. */
 export const saveRules = (userId, rules, storage = localStorage) => {
-    storage.setItem(storageKey(userId), JSON.stringify(rules));
+    storage.setItem(rulesKey(userId), JSON.stringify(rules));
 };
 
 const idOf = (item) => item.track.id || item.track.uri;
@@ -69,10 +69,17 @@ export const markUpdated = (rule, items, now = new Date()) => ({
     updatedAt: now.toISOString()
 });
 
+/** The rule after an update was undone, which took the songs with these `uris` out of its playlist again. */
+export const markUndone = (rule, uris) => {
+    const undone = new Set(uris.map(uri => uri.split(':')[2]));
+    return { ...rule, seen: rule.seen.filter(id => !undone.has(id)) };
+};
+
 /**
  * The songs that fit the rule and are not in its playlist yet. `songs` maps playlist ids to their
  * songs, `detection` is what markArabic needs, and `genreGuesses` comes from guessGenres.
- * `isMine(copy)` says which copies the user added, because Insights looks at those days only.
+ * `isMine(copy)` says which copies the user added, because Insights looks at those days only. For
+ * playlists of others it looks at the days of everybody.
  */
 export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, isMine, now }) => {
     const inPlaylist = new Set((songs[rule.playlistId] || []).map(idOf));
@@ -83,7 +90,8 @@ export const findNewSongs = (rule, { songs, detection, genreGuesses, canEdit, is
 
     const candidates = rule.workflow === 'unsorted' ? findUnsorted(sources, canEdit) : sources;
     const merged = mergeCopies(markArabic(candidates, detection));
-    const rows = rule.workflow === 'insights' ? withOwnDates(merged, isMine) : merged;
+    const isOnlyOfOthers = !sources.some(item => canEdit(item.sourcePlaylist));
+    const rows = rule.workflow === 'insights' && !isOnlyOfOthers ? withOwnDates(merged, isMine) : merged;
     const genre = rule.filters.genreId &&
         splitByGenre(rows, detection.genreMap, genreGuesses).find(bucket => bucket.id === rule.filters.genreId);
 

@@ -77,6 +77,7 @@ client/src/
 │   ├── useTopTracks.js           # Top songs, artists and genres, and recently played
 │   ├── useSteps.js               # What the Back button of the browser or phone goes through
 │   ├── useTheme.js, useIsPhone.js, useIsStuck.js, useDialogFocus.js, usePopup.js, useHash.js
+│   ├── useAccountStorage.js      # What the browser keeps for each account. Read again before each save, for a second tab
 │   └── useCorrections.js, useSavedState.js, useToast.js
 ├── services/
 │   ├── auth.service.js           # The access token, in memory only, and its renewal
@@ -109,6 +110,8 @@ client/src/
 └── utils/                        # Dates and durations, comparing titles, downloads, log
 ```
 
+**What the page may load:** the build writes a content policy into `index.html` (`client/contentPolicy.js`). It allows the app's own scripts, requests to Spotify, Wikidata and Web3Forms, pictures over HTTPS, and Spotify's player. A browser refuses everything else, so a new site to load from has to be added there. Every screen test fails when something was refused.
+
 **Look:** every color is a variable in `styles/tokens.css`, once for dark and once for light. `index.html` sets the look before the first paint, and `useTheme.js` keeps it up to date. The fonts are part of the build, so they are not loaded from other sites.
 
 **Themes:** in the code a theme is a *skin*, because `theme` is light or dark. `<html>` has both as `data-skin` and `data-theme`. The default is Gallery in dark, set in `config/skins.js` and `index.html`. Classic is `styles/tokens.css` alone. Every other skin is one file in `styles/themes/` that replaces the colors and fonts and restyles what makes it different; the components are the same. A browser loads only the fonts of the chosen skin. To add one: a line in `config/skins.js`, a file in `styles/themes/`, and its imports in `main.jsx`. The screen tests then check it on every screen, light and dark.
@@ -128,7 +131,7 @@ Playlists load one after another, each with 5 requests at a time, and the list f
 
 - A page that fails is counted as missing. The app names the playlist, says how many songs are missing, and offers to try again. It does not compare or save the order of such a playlist.
 - Playlists made by others that Spotify does not let the app read (403 or 404) are named in a separate note.
-- Switching to a playlist that is already loaded is instant. **Refresh** forgets everything and loads again.
+- Switching to a playlist that is already loaded is instant. **Refresh** forgets the songs and loads them again. Only the answers to "does this song still play" stay, until the page itself is loaded again.
 - **The next visit** loads only what changed (`songCache.js`). Spotify gives a playlist a new `snapshot_id` with every change, so a playlist with the same `snapshot_id` and total comes from the browser. Liked Songs has no `snapshot_id`: a new song goes to the first page and removing one changes the total, so if both are the same, the rest is not loaded. A playlist is forgotten when the app changes it, songs are kept for at most a week, and incomplete playlists are never kept. Changes to playlists do not rely on this: they always read the playlist from Spotify first.
 - Requests wait as long as Spotify asks (`429`), up to a minute. Reads are repeated after a lost connection or server error. A `POST` is never sent twice, because it could add songs twice.
 - When the access token expires during a long job, it is renewed once for all requests. If the login itself has ended, the app stops and returns to the login screen.
@@ -230,9 +233,10 @@ A period is a value of the "date added" filter, so the numbers, the charts and t
 | Layer | Specification |
 | :--- | :--- |
 | **Compute Instance** | Oracle Cloud `VM.Standard.E2.1.Micro` (`ubuntu@152.67.91.217`, Ubuntu 20.04, 1 GB RAM + 2 GB `/swapfile`) |
-| **TLS & Reverse Proxy** | Nginx (`/etc/nginx/sites-available/toolify`) with Let's Encrypt Certbot SSL (`toolify.ddns.net`) |
-| **Static Frontend (`Option A`)** | Nginx serves `/home/ubuntu/spotifytoolkit/client/dist` directly with `try_files $uri $uri/ /index.html` |
+| **TLS & Reverse Proxy** | Nginx (`/etc/nginx/sites-available/toolify`) with Let's Encrypt Certbot SSL (`toolify.ddns.net`). Its settings are in the repository, in `.agents/skills/vm-deploy/nginx/toolify.conf`, and every deploy copies them |
+| **Static Frontend (`Option A`)** | Nginx serves `/home/ubuntu/spotifytoolkit/client/dist` directly with `try_files $uri $uri/ /index.html`, compressed. A browser asks for the page again on every visit, and keeps the files in `/assets` for a year, because their names change with their content |
+| **Protective Headers** | No showing inside other sites, no guessing of file types, only HTTPS, and other sites learn no more than the address of the site |
 | **Backend Proxy Routes** | Nginx proxies `/login`, `/callback`, `/api/auth/*`, and `/health` to `http://127.0.0.1:8888` |
 | **Login Hostnames** | `REDIRECT_URI` and `FRONTEND_URI` must use the same hostname, because the login cookies are set and read on it |
 | **Process Manager** | PM2 (`spotify-toolkit`) running `server/index.js` (`PORT=8888`, `HOST=127.0.0.1`, `USE_HTTPS=false`) |
-| **Automated Verification** | `npm test` runs the server tests (`server/tests`) and client tests (`client/tests`). `npm run test:screens` uses every screen in a real browser against a fake Spotify (`e2e/`). `npm run lint` in `client` checks the code style |
+| **Automated Verification** | `npm test` runs the server tests (`server/tests`) and client tests (`client/tests`). `npm run test:screens` uses every screen in a real browser against a fake Spotify (`e2e/`). `npm run lint` in `client` checks the code style. GitHub runs all of them for each push (`.github/workflows/tests.yml`), and a deploy runs `npm test` |

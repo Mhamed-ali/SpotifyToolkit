@@ -85,10 +85,12 @@ export const useTrackStore = (provider) => {
             .map(track => track.id))];
         if (ids.length === 0) return;
         const answers = await provider.fetchPlayability(ids);
+        const earlier = await readPlayability();
+        // Cleared meanwhile, for example by a logout
+        if (known !== playabilityRef.current) return;
         answers.forEach((isPlayable, id) => known.set(id, isPlayable));
         const failed = ids.filter(id => !answers.has(id));
         // What Spotify said on an earlier visit is better than nothing
-        const earlier = await readPlayability();
         failed.filter(id => earlier.has(id)).forEach(id => known.set(id, earlier.get(id)));
         if (answers.size > 0) writePlayability(new Map([...earlier, ...answers]));
         setUncheckedIds(prev => new Set([...[...prev].filter(id => !known.has(id)), ...failed.filter(id => !known.has(id))]));
@@ -153,6 +155,7 @@ export const useTrackStore = (provider) => {
     const clear = useCallback(() => {
         forgetEverything();
         loadsRef.current.clear();
+        playabilityRef.current = new Map();
         setProblems({});
         setTotals({});
         setProgress({});

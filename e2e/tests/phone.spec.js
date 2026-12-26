@@ -412,3 +412,10 @@ for (const { id: skin } of SKINS) {
         expect(await small(), 'the privacy policy').toEqual([]);
     });
 }
+
+test('A message before the login can be seen', async ({ app }) => {
+    const spotify = Object.assign(library(), { isLoggedIn: false });
+    await app.open(spotify, { path: '/?error=access_denied' });
+    await expect(app.toast).toBeVisible();
+    await expect(app.toast).toBeInViewport({ ratio: 1 });
+});
